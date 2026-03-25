@@ -1,0 +1,190 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_ringtone/flutter_ringtone.dart';
+
+void main() {
+  runApp(const ExampleApp());
+}
+
+class ExampleApp extends StatelessWidget {
+  const ExampleApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'flutter_ringtone example',
+      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal), useMaterial3: true),
+      home: const DemoPage(),
+    );
+  }
+}
+
+class DemoPage extends StatefulWidget {
+  const DemoPage({super.key});
+
+  @override
+  State<DemoPage> createState() => _DemoPageState();
+}
+
+class _DemoPageState extends State<DemoPage> {
+  RingtoneResult? _picked;
+  String? _savedPath;
+  List<RingtoneItem> _items = [];
+  bool _loadingList = false;
+
+  @override
+  void dispose() {
+    FlutterRingtone.stopPreview();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('flutter_ringtone'), centerTitle: true),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        children: [
+          Text(
+            'Each block below matches one part of the API. '
+            'Full behavior needs Android.',
+            style: t.bodyMedium?.copyWith(color: t.bodySmall?.color),
+          ),
+          const SizedBox(height: 20),
+
+          _ApiBlock(
+            title: 'FlutterRingtone.pick',
+            hint: 'Opens the system picker. You get uri + title only — no file path.',
+            footer: _picked == null ? null : '→ ${_picked!.title}\n${_picked!.uri}',
+            child: FilledButton.tonal(
+              onPressed: () async {
+                final r = await FlutterRingtone.pick(options: const RingtonePickerOptions(includeAlarms: true, includeRingtones: true));
+                if (!mounted) return;
+                setState(() {
+                  _picked = r;
+                  _savedPath = null;
+                });
+              },
+              child: const Text('Run pick()'),
+            ),
+          ),
+
+          _ApiBlock(
+            title: 'FlutterRingtone.copyToStorage',
+            hint:
+                'Copies a content URI into app storage (filesDir/ringtones/). '
+                'Run after pick(), or pass any uri you already have.',
+            footer: _savedPath == null ? null : '→ $_savedPath',
+            child: FilledButton.tonal(
+              onPressed: _picked == null
+                  ? null
+                  : () async {
+                      final path = await FlutterRingtone.copyToStorage(_picked!.uri, fileName: 'example_ringtone');
+                      if (!mounted) return;
+                      setState(() => _savedPath = path);
+                    },
+              child: const Text('Run copyToStorage()'),
+            ),
+          ),
+
+          _ApiBlock(
+            title: 'playPreview / stopPreview',
+            hint:
+                'Plays the sound at a URI. Stop when leaving the screen '
+                '(dispose calls stopPreview here).',
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: _picked == null ? null : () => FlutterRingtone.playPreview(_picked!.uri, volume: 0.6),
+                    child: const Text('playPreview'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(onPressed: () => FlutterRingtone.stopPreview(), child: const Text('stopPreview')),
+                ),
+              ],
+            ),
+          ),
+
+          _ApiBlock(
+            title: 'FlutterRingtone.getRingtones',
+            hint:
+                'Loads system ringtones so you can build your own list '
+                '(e.g. ListView). Tap a row to preview.',
+            footer: _items.isEmpty ? null : '${_items.length} items — first rows:',
+            extra: _items.isEmpty
+                ? null
+                : ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _items.length > 12 ? 12 : _items.length,
+                    separatorBuilder: (context, index) => const Divider(height: 1),
+                    itemBuilder: (context, i) {
+                      final item = _items[i];
+                      return ListTile(
+                        dense: true,
+                        title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        onTap: () => FlutterRingtone.playPreview(item.uri),
+                      );
+                    },
+                  ),
+            child: FilledButton.tonal(
+              onPressed: _loadingList
+                  ? null
+                  : () async {
+                      setState(() => _loadingList = true);
+                      final list = await FlutterRingtone.getRingtones(alarms: true, ringtones: true);
+                      if (!mounted) return;
+                      setState(() {
+                        _items = list;
+                        _loadingList = false;
+                      });
+                    },
+              child: _loadingList ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Run getRingtones()'),
+            ),
+          ),
+          if (_items.length > 12)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('… and ${_items.length - 12} more (list truncated in demo)', style: t.bodySmall),
+            ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+}
+
+class _ApiBlock extends StatelessWidget {
+  const _ApiBlock({required this.title, required this.hint, this.footer, this.extra, required this.child});
+
+  final String title;
+  final String hint;
+  final String? footer;
+  final Widget? extra;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: t.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text(hint, style: t.bodySmall?.copyWith(height: 1.35)),
+          const SizedBox(height: 10),
+          child,
+          if (footer != null) ...[const SizedBox(height: 8), SelectableText(footer!, style: t.bodySmall?.copyWith(fontFamily: 'monospace', fontSize: 11))],
+          if (extra != null) ...[const SizedBox(height: 10), extra!],
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,113 @@
+import 'package:flutter/services.dart';
+
+import 'flutter_ringtone_platform_interface.dart';
+import 'types.dart';
+
+/// Method channel implementation of [FlutterRingtonePlatform].
+class MethodChannelFlutterRingtone extends FlutterRingtonePlatform {
+  static const MethodChannel _channel = MethodChannel('flutter_ringtone');
+
+  @override
+  Future<RingtoneResult?> pick({
+    RingtonePickerOptions options = const RingtonePickerOptions(),
+    void Function(Object error, StackTrace stackTrace)? onError,
+  }) async {
+    try {
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'pickRingtone',
+        <String, dynamic>{
+          'includeAlarms': options.includeAlarms,
+          'includeRingtones': options.includeRingtones,
+          'includeNotifications': options.includeNotifications,
+          'hideSilent': options.hideSilent,
+          'hideDefault': options.hideDefault,
+        },
+      );
+      if (result == null) return null;
+      final uri = result['uri'] as String?;
+      final title = result['title'] as String?;
+      if (uri == null || title == null) return null;
+      return RingtoneResult(uri: uri, title: title);
+    } catch (e, s) {
+      onError?.call(e, s);
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> copyToStorage(
+    String uri, {
+    String? fileName,
+    void Function(Object error, StackTrace stackTrace)? onError,
+  }) async {
+    try {
+      final path = await _channel.invokeMethod<String>(
+        'copyRingtoneToStorage',
+        <String, dynamic>{
+          'uri': uri,
+          'fileName': fileName,
+        },
+      );
+      return path;
+    } catch (e, s) {
+      onError?.call(e, s);
+      return null;
+    }
+  }
+
+  @override
+  Future<void> playPreview(String uri, {double volume = 1.0}) async {
+    try {
+      await _channel.invokeMethod<void>(
+        'playPreview',
+        <String, dynamic>{
+          'uri': uri,
+          'volume': volume,
+        },
+      );
+    } catch (_) {
+      // No-op on unsupported platform (e.g. iOS)
+    }
+  }
+
+  @override
+  Future<void> stopPreview() async {
+    try {
+      await _channel.invokeMethod<void>('stopPreview');
+    } catch (_) {
+      // No-op on unsupported platform
+    }
+  }
+
+  @override
+  Future<List<RingtoneItem>> getRingtones({
+    bool alarms = true,
+    bool ringtones = true,
+    bool notifications = false,
+  }) async {
+    try {
+      final result = await _channel.invokeMethod<List<Object?>>(
+        'getRingtones',
+        <String, dynamic>{
+          'alarms': alarms,
+          'ringtones': ringtones,
+          'notifications': notifications,
+        },
+      );
+      if (result == null) return [];
+      final items = <RingtoneItem>[];
+      for (final raw in result) {
+        if (raw is! Map<Object?, Object?>) continue;
+        final id = raw['id'];
+        final uri = raw['uri'];
+        final title = raw['title'];
+        if (id is int && uri is String && title is String) {
+          items.add(RingtoneItem(id: id, uri: uri, title: title));
+        }
+      }
+      return items;
+    } catch (_) {
+      return [];
+    }
+  }
+}

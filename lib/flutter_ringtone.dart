@@ -1,0 +1,150 @@
+/// Android-only Flutter plugin: native ringtone picker, copy to storage,
+/// preview, and list. No setup, no permissions required.
+///
+/// Example:
+/// ```dart
+/// // Pick ringtone
+/// final result = await FlutterRingtone.pick(
+///   options: const RingtonePickerOptions(includeAlarms: true, includeRingtones: true),
+/// );
+/// if (result != null) {
+///   print('${result.title} -> ${result.uri}');
+///   final path = await FlutterRingtone.copyToStorage(result.uri, fileName: 'my_ringtone');
+/// }
+/// ```
+library;
+
+export 'src/flutter_ringtone_platform_interface.dart';
+export 'src/types.dart';
+
+import 'src/flutter_ringtone_platform_interface.dart';
+import 'src/types.dart';
+
+/// Static API for ringtone picker, copy, preview, and list.
+class FlutterRingtone {
+  FlutterRingtone._();
+
+  /// Opens the Android native ringtone picker.
+  ///
+  /// Returns [RingtoneResult] with uri and title on success.
+  /// Call [copyToStorage] separately if you need a local file path.
+  /// Returns `null` if cancelled, on error, or when not on Android.
+  ///
+  /// **MethodChannel:** `pickRingtone` | Args:
+  /// `includeAlarms`, `includeRingtones`, `includeNotifications`, `hideSilent`, `hideDefault`
+  /// (all bool) | Returns: `{uri: String, title: String}` or `null`
+  ///
+  /// **Details:** Builds Intent(ACTION_RINGTONE_PICKER) from options. On success
+  /// returns uri and title. On cancel/error returns null; calls [onError] if provided.
+  ///
+  /// **Sample:**
+  /// ```dart
+  /// final result = await FlutterRingtone.pick(
+  ///   options: const RingtonePickerOptions(includeAlarms: true, includeRingtones: true),
+  ///   onError: (e, s) => debugPrint('Pick failed: $e'),
+  /// );
+  /// if (result != null) print('${result.title} -> ${result.uri}');
+  /// ```
+  static Future<RingtoneResult?> pick({
+    RingtonePickerOptions options = const RingtonePickerOptions(),
+    void Function(Object error, StackTrace stackTrace)? onError,
+  }) {
+    return FlutterRingtonePlatform.instance.pick(
+      options: options,
+      onError: onError,
+    );
+  }
+
+  /// Copies a ringtone from its content URI to the app's files directory.
+  ///
+  /// Writes to `filesDir/ringtones/`. Returns the absolute file path, or
+  /// `null` on failure.
+  ///
+  /// **MethodChannel:** `copyRingtoneToStorage` | Args: `{uri: String, fileName: String?}`
+  /// (fileName null → auto-generate) | Returns: `String` (path) or `null`
+  ///
+  /// **Details:** Detects MIME → maps to extension (mp3, ogg, m4a, wav). Writes to
+  /// `filesDir/ringtones/<fileName>.<ext>`. On error: returns null, calls [onError] if provided.
+  ///
+  /// **Sample:**
+  /// ```dart
+  /// final path = await FlutterRingtone.copyToStorage(
+  ///   'content://media/...',
+  ///   fileName: 'alarm',
+  ///   onError: (e, s) => debugPrint('$e'),
+  /// );
+  /// // path == '/data/.../files/ringtones/alarm.mp3'
+  /// ```
+  static Future<String?> copyToStorage(
+    String uri, {
+    String? fileName,
+    void Function(Object error, StackTrace stackTrace)? onError,
+  }) {
+    return FlutterRingtonePlatform.instance.copyToStorage(
+      uri,
+      fileName: fileName,
+      onError: onError,
+    );
+  }
+
+  /// Plays a preview of the ringtone at the given URI.
+  ///
+  /// Android only. No-op on iOS. Volume control requires API 26+.
+  ///
+  /// **MethodChannel:** `playPreview` | Args: `{uri: String, volume: double}` | Returns: —
+  ///
+  /// **Details:** Stops previous ringtone before starting new one. On API 26+ uses
+  /// setVolume; on older devices plays at system default volume.
+  ///
+  /// **Sample:**
+  /// ```dart
+  /// await FlutterRingtone.playPreview(uri, volume: 0.5);
+  /// ```
+  static Future<void> playPreview(String uri, {double volume = 1.0}) {
+    return FlutterRingtonePlatform.instance.playPreview(uri, volume: volume);
+  }
+
+  /// Stops the currently playing preview.
+  ///
+  /// **MethodChannel:** `stopPreview` | Args: — | Returns: —
+  ///
+  /// **Details:** Stops current Ringtone. Call when disposing or navigating away;
+  /// plugin also stops on activity detach.
+  ///
+  /// **Sample:**
+  /// ```dart
+  /// await FlutterRingtone.stopPreview();
+  /// ```
+  static Future<void> stopPreview() {
+    return FlutterRingtonePlatform.instance.stopPreview();
+  }
+
+  /// Returns a list of system ringtones for building a custom picker UI.
+  ///
+  /// Deduplicated by URI, sorted by title. Returns empty list on iOS or error.
+  ///
+  /// **MethodChannel:** `getRingtones` | Args: `{alarms: bool, ringtones: bool, notifications: bool}` |
+  /// Returns: `List<{id: int, uri: String, title: String}>`
+  ///
+  /// **Details:** Cursor over RingtoneManager with type filter. Dedupe by URI, sort by title.
+  /// `id` is MediaStore cursor `_ID` column.
+  ///
+  /// **Sample:**
+  /// ```dart
+  /// final items = await FlutterRingtone.getRingtones(alarms: true, ringtones: true);
+  /// for (final item in items) {
+  ///   // build ListTile, show preview on tap
+  /// }
+  /// ```
+  static Future<List<RingtoneItem>> getRingtones({
+    bool alarms = true,
+    bool ringtones = true,
+    bool notifications = false,
+  }) {
+    return FlutterRingtonePlatform.instance.getRingtones(
+      alarms: alarms,
+      ringtones: ringtones,
+      notifications: notifications,
+    );
+  }
+}
