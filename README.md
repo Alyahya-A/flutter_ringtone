@@ -1,92 +1,305 @@
 # flutter_ringtone
 
-Android-only Flutter plugin for native ringtone picker, copy to storage, preview, and list. No setup, no permissions required.
+[![Pub Version](https://img.shields.io/pub/v/flutter_ringtone?label=pub&logo=dart)](https://pub.dev/packages/flutter_ringtone) [![Pub Points](https://img.shields.io/pub/points/flutter_ringtone)](https://pub.dev/packages/flutter_ringtone/score) [![Pub Likes](https://img.shields.io/pub/likes/flutter_ringtone)](https://pub.dev/packages/flutter_ringtone/score) [![Pub Popularity](https://img.shields.io/pub/popularity/flutter_ringtone)](https://pub.dev/packages/flutter_ringtone/score) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Flutter](https://img.shields.io/badge/Flutter-%3E%3D3.3.0-02569B?logo=flutter)](https://flutter.dev) [![Dart](https://img.shields.io/badge/Dart-%5E3.11.1-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+
+Android-focused Flutter plugin for the **system ringtone picker**, **copying** ringtones to app storage, **preview playback**, and **listing** system sounds for a custom UI. **No Gradle changes and no manifest permissions** are required for the default flows.
+
+---
+
+## Table of contents
+
+- [Features](#features)
+- [Platform support](#platform-support)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [API reference](#api-reference)
+  - [`FlutterRingtone.pick`](#flutterringtonepick)
+  - [`FlutterRingtone.copyToStorage`](#flutterringtonecopytostorage)
+  - [`FlutterRingtone.playPreview` / `stopPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview)
+  - [`FlutterRingtone.getRingtones`](#flutterringtonegetringtones)
+- [Data types](#data-types)
+- [Error handling](#error-handling)
+- [iOS behavior](#ios-behavior)
+- [Testing](#testing)
+- [Android implementation notes](#android-implementation-notes)
+- [Example app](#example-app)
+- [Links](#links)
+- [Author & license](#author--license)
+
+---
 
 ## Features
 
-- **Pick** — Open the Android native ringtone picker
-- **Copy to storage** — Copy a ringtone from content URI to app files directory
-- **Preview** — Play and stop ringtone preview
-- **List** — Get system ringtones for custom UI
+| Capability | What it does |
+| --- | --- |
+| **Pick** | Opens Android’s native [`ACTION_RINGTONE_PICKER`](https://developer.android.com/reference/android/media/RingtoneManager#ACTION_RINGTONE_PICKER) UI. Returns a content `uri` and display `title`. |
+| **Copy to storage** | Copies from a `content://` URI into the app’s **internal** files directory (`files/ringtones/`) so you get a regular file path (e.g. for other APIs that need a path). |
+| **Preview** | Plays a ringtone by URI using `RingtoneManager`; stops any previous preview first. Optional volume on API 26+. |
+| **List** | Enumerates system ringtones (alarms / ringtones / notifications) for building your own list UI. Deduplicated by URI, sorted by title. |
 
-## Platform Support
+---
 
-| Platform | Support |
-|----------|---------|
-| Android | Full support |
-| iOS     | Returns `null`/`[]` (stub) |
+## Platform support
+
+| Platform | Behavior |
+| --- | --- |
+| **Android** | Full implementation (picker, copy, preview, list). |
+| **iOS** | Stub: [`pick`](#flutterringtonepick) → `null`; [`getRingtones`](#flutterringtonegetringtones) → `[]`; preview/stop are no-ops. Use only if you want a single import across platforms and handle iOS separately. |
+
+---
+
+## Requirements
+
+- **Dart SDK:** `^3.11.1` (see `pubspec.yaml`).
+- **Flutter:** `>=3.3.0`.
+- **Android `minSdk`:** **21** (declared in the plugin’s `android/build.gradle.kts`).
+
+---
 
 ## Installation
 
-Add to your `pubspec.yaml`:
+Add the package to `pubspec.yaml`:
 
 ```yaml
 dependencies:
   flutter_ringtone: ^1.0.0
 ```
 
-Run `flutter pub get`.
+Run:
 
-## Usage
-
-### Pick a ringtone
-
-```dart
-final result = await FlutterRingtone.pick(
-  options: const RingtonePickerOptions(
-    includeAlarms: true,
-    includeRingtones: true,
-  ),
-);
-if (result != null) {
-  print('${result.title} -> ${result.uri}');
-}
+```bash
+flutter pub get
 ```
 
-### Copy to app storage
+No extra AndroidManifest entries or `MainActivity` edits are required for the documented APIs.
+
+---
+
+## Quick start
 
 ```dart
-if (result != null) {
+import 'package:flutter_ringtone/flutter_ringtone.dart';
+
+Future<void> demo() async {
+  final result = await FlutterRingtone.pick(
+    options: const RingtonePickerOptions(
+      includeAlarms: true,
+      includeRingtones: true,
+    ),
+  );
+  if (result == null) return;
+
+  print('${result.title} → ${result.uri}');
+
   final path = await FlutterRingtone.copyToStorage(
     result.uri,
-    fileName: 'my_ringtone',
+    fileName: 'my_tone',
   );
-  if (path != null) {
-    // Use path with AlarmManager, AudioPlayer, etc.
-  }
+  // path: app files dir, e.g. .../files/ringtones/my_tone.<ext>
+
+  await FlutterRingtone.playPreview(result.uri, volume: 0.7);
+  await Future<void>.delayed(const Duration(seconds: 2));
+  await FlutterRingtone.stopPreview();
 }
 ```
 
-### Preview
+---
+
+## API reference
+
+All APIs live on the static class **`FlutterRingtone`** (`lib/flutter_ringtone.dart`). The method channel name is **`flutter_ringtone`**.
+
+### `FlutterRingtone.pick`
 
 ```dart
-await FlutterRingtone.playPreview(uri, volume: 0.5);
-// ... later ...
-await FlutterRingtone.stopPreview();
+static Future<RingtoneResult?> pick({
+  RingtonePickerOptions options = const RingtonePickerOptions(),
+  void Function(Object error, StackTrace stackTrace)? onError,
+})
 ```
 
-### List ringtones for custom UI
+Opens the **native** ringtone picker.
+
+|             |                                                                           |
+| ----------- | ------------------------------------------------------------------------- |
+| **Returns** | [`RingtoneResult`](#ringtoneresult) with `uri` and `title` on success.    |
+| **`null`**  | User cancelled, failure, no activity, or **non-Android** (e.g. iOS stub). |
+
+**`RingtonePickerOptions`** (see [Data types](#ringtonepickeroptions)) map to Android extras:
+
+| Option                 | Default | Meaning                               |
+| ---------------------- | ------- | ------------------------------------- |
+| `includeAlarms`        | `true`  | Include alarm sounds in the picker.   |
+| `includeRingtones`     | `true`  | Include ringtone sounds.              |
+| `includeNotifications` | `false` | Include notification sounds.          |
+| `hideSilent`           | `true`  | Hide the “Silent” entry when `true`.  |
+| `hideDefault`          | `false` | Hide the “Default” entry when `true`. |
+
+At least one of the three “include” types should be `true` in practice; if all are `false`, the native side still defaults to a sensible type mask (ringtones).
+
+**Notes**
+
+- Pick returns a **content URI** (`content://...`). For a **file path**, call [`copyToStorage`](#flutterringtonecopytostorage) afterward.
+- On Android, the plugin uses `startActivityForResult` with a fixed request code and completes the Dart future when the activity returns. If you see rare resume glitches in debug, ensure you are on a recent plugin version (result completion is deferred to the next main-loop turn on the native side).
+
+---
+
+### `FlutterRingtone.copyToStorage`
 
 ```dart
-final items = await FlutterRingtone.getRingtones(
-  alarms: true,
-  ringtones: true,
-);
-for (final item in items) {
-  // Build ListTile, show preview on tap, etc.
-}
+static Future<String?> copyToStorage(
+  String uri, {
+  String? fileName,
+  void Function(Object error, StackTrace stackTrace)? onError,
+})
 ```
 
-## No Setup Required
+|                |                                                                                                                        |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **`uri`**      | Typically a `content://` string from [`pick`](#flutterringtonepick) or [`getRingtones`](#flutterringtonegetringtones). |
+| **`fileName`** | Optional base name **without extension**. If omitted, a generated name is used.                                        |
+| **Returns**    | Absolute path under the app’s **internal** storage: `getFilesDir()/ringtones/<fileName>.<ext>`.                        |
+| **`null`**     | Failure or non-Android.                                                                                                |
 
-- No MainActivity changes
-- No permissions in AndroidManifest
-- Works out of the box
+**Extension** is inferred from the content resolver MIME type (e.g. `audio/mpeg` → `.mp3`, OGG/M4A/WAV when detected; default `.mp3`).
 
-## Author
+---
 
-[Abdulrahman Alyahya](https://alyahya.dev)
+### `FlutterRingtone.playPreview` / `FlutterRingtone.stopPreview`
 
-## License
+```dart
+static Future<void> playPreview(String uri, {double volume = 1.0})
+static Future<void> stopPreview()
+```
 
-MIT — see [LICENSE](LICENSE).
+|  |  |
+| --- | --- |
+| **`playPreview`** | Stops any previous preview, then plays the ringtone for `uri`. **`volume`** is applied on **API 26+** (`Ringtone.setVolume`); older APIs use system volume. |
+| **`stopPreview`** | Stops the current preview. The Android plugin also stops playback when the activity is detached. |
+| **iOS** | Invocations are effectively no-ops (channel may not implement the behavior). |
+
+---
+
+### `FlutterRingtone.getRingtones`
+
+```dart
+static Future<List<RingtoneItem>> getRingtones({
+  bool alarms = true,
+  bool ringtones = true,
+  bool notifications = false,
+})
+```
+
+Returns a list of [`RingtoneItem`](#ringtoneitem) entries from `RingtoneManager`:
+
+- **Filtered** by the three boolean flags (same idea as the picker’s type mask).
+- **Deduplicated** by URI.
+- **Sorted** alphabetically by `title`.
+- **`id`** comes from the provider cursor (`RingtoneManager` / `MediaStore`-style `_ID` column).
+
+On error or iOS, returns an **empty list** (not an exception from the method channel layer).
+
+---
+
+## Data types
+
+### `RingtoneResult`
+
+Returned by [`pick`](#flutterringtonepick).
+
+| Field   | Type     | Description                              |
+| ------- | -------- | ---------------------------------------- |
+| `uri`   | `String` | Content URI string.                      |
+| `title` | `String` | Display name shown in the picker result. |
+
+### `RingtoneItem`
+
+Returned by [`getRingtones`](#flutterringtonegetringtones).
+
+| Field   | Type     | Description                    |
+| ------- | -------- | ------------------------------ |
+| `id`    | `int`    | Row id from the system cursor. |
+| `uri`   | `String` | Content URI.                   |
+| `title` | `String` | Display name.                  |
+
+### `RingtonePickerOptions`
+
+Used by [`pick`](#flutterringtonepick). All fields are documented in the [pick](#flutterringtonepick) table above.
+
+---
+
+## Error handling
+
+- **`pick`** and **`copyToStorage`** accept an optional **`onError`** callback. Channel or deserialization errors are passed there; the future still completes with **`null`**.
+- **`playPreview`** / **`stopPreview`** swallow errors on unsupported platforms.
+- **`getRingtones`** returns **`[]`** on failure.
+
+Use `onError` for logging or analytics; use **`null` / empty list** for control flow.
+
+---
+
+## iOS behavior
+
+The iOS implementation is a **stub** so the app can compile and call the same API surface:
+
+| API                           | iOS    |
+| ----------------------------- | ------ |
+| `pick`                        | `null` |
+| `copyToStorage`               | `null` |
+| `playPreview` / `stopPreview` | No-op  |
+| `getRingtones`                | `[]`   |
+
+For real iOS sound picking, use a different package or platform channel.
+
+---
+
+## Testing
+
+Override the platform for unit tests:
+
+```dart
+import 'package:flutter_ringtone/flutter_ringtone.dart';
+
+// FlutterRingtonePlatform.setPlatformInstance(fakePlatform);
+```
+
+The default implementation is `MethodChannelFlutterRingtone` (`lib/src/flutter_ringtone_method_channel.dart`). See `test/flutter_ringtone_method_channel_test.dart` in this repo.
+
+---
+
+## Android implementation notes
+
+- **Picker:** `Intent(RingtoneManager.ACTION_RINGTONE_PICKER)` with extras derived from [`RingtonePickerOptions`](#ringtonepickeroptions).
+- **Copy:** `ContentResolver.openInputStream(uri)` → `filesDir/ringtones/`.
+- **Preview / list:** `RingtoneManager` and `Ringtone` playback; preview stopped on plugin detach from activity.
+- **Permissions:** Standard picker and reading system ringtones do not require extra manifest permissions for the flows above. If you use URIs or paths in ways that need storage permissions on older devices, that is **your app’s** policy, not this plugin’s default.
+
+---
+
+## Example app
+
+The **`example/`** directory is a small Flutter app that demonstrates pick, copy, preview, and listing. From the package root:
+
+```bash
+cd example
+flutter run
+```
+
+---
+
+## Links
+
+- **pub.dev (package):** [pub.dev/packages/flutter_ringtone](https://pub.dev/packages/flutter_ringtone)
+- **pub.dev (score / metrics):** [pub.dev/packages/flutter_ringtone/score](https://pub.dev/packages/flutter_ringtone/score)
+- **API reference (dartdoc):** [pub.dev/documentation/flutter_ringtone](https://pub.dev/documentation/flutter_ringtone/latest/)
+- **Repository:** [github.com/alyahya-a/flutter_ringtone](https://github.com/alyahya-a/flutter_ringtone)
+- **Issue tracker:** [github.com/alyahya-a/flutter_ringtone/issues](https://github.com/alyahya-a/flutter_ringtone/issues)
+
+---
+
+## Author & license
+
+**Author:** [Abdulrahman Alyahya](https://alyahya.dev)
+
+**License:** MIT — see [LICENSE](LICENSE).
