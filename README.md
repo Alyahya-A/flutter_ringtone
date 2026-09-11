@@ -35,7 +35,7 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
 | --- | --- |
 | **Pick** | Opens Android’s native [`ACTION_RINGTONE_PICKER`](https://developer.android.com/reference/android/media/RingtoneManager#ACTION_RINGTONE_PICKER) UI. Returns a content `uri` and display `title`. |
 | **Copy to storage** | Copies from a `content://` URI into the app’s **internal** files directory (`files/ringtones/`) so you get a regular file path (e.g. for other APIs that need a path). |
-| **Preview** | Plays a ringtone by URI using `RingtoneManager`; stops any previous preview first. Optional volume on API 26+. |
+| **Preview** | Plays a ringtone by URI using `RingtoneManager`; stops any previous preview first. Plays on the alarm volume by default (`usage`); optional volume on API 28+. |
 | **List** | Enumerates system ringtones (alarms / ringtones / notifications) for building your own list UI. Deduplicated by URI, sorted by title. |
 
 ---
@@ -63,7 +63,7 @@ Add the package to `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_ringtone: ^1.0.0
+  flutter_ringtone: ^1.0.1
 ```
 
 Run:
@@ -123,7 +123,7 @@ Opens the **native** ringtone picker.
 
 |             |                                                                           |
 | ----------- | ------------------------------------------------------------------------- |
-| **Returns** | [`RingtoneResult`](#ringtoneresult) with `uri` and `title` on success.    |
+| **Returns** | [`RingtoneResult`](#ringtoneresult) with `uri`, `title` and `isDefault` on success. |
 | **`null`**  | User cancelled, failure, no activity, or **non-Android** (e.g. iOS stub). |
 
 **`RingtonePickerOptions`** (see [Data types](#ringtonepickeroptions)) map to Android extras:
@@ -135,6 +135,8 @@ Opens the **native** ringtone picker.
 | `includeNotifications` | `false` | Include notification sounds.          |
 | `hideSilent`           | `true`  | Hide the “Silent” entry when `true`.  |
 | `hideDefault`          | `false` | Hide the “Default” entry when `true`. |
+| `existingUri`          | `null`  | Content URI of the current choice; highlighted when the picker opens. |
+| `title`                | `null`  | Title shown at the top of the picker. |
 
 At least one of the three “include” types should be `true` in practice; if all are `false`, the native side still defaults to a sensible type mask (ringtones).
 
@@ -160,7 +162,7 @@ static Future<String?> copyToStorage(
 | **`uri`**      | Typically a `content://` string from [`pick`](#flutterringtonepick) or [`getRingtones`](#flutterringtonegetringtones). |
 | **`fileName`** | Optional base name **without extension**. If omitted, a generated name is used.                                        |
 | **Returns**    | Absolute path under the app’s **internal** storage: `getFilesDir()/ringtones/<fileName>.<ext>`.                        |
-| **`null`**     | Failure or non-Android.                                                                                                |
+| **`null`**     | Failure (the reason is passed to `onError`, and no partial file is left behind) or non-Android.                        |
 
 **Extension** is inferred from the content resolver MIME type (e.g. `audio/mpeg` → `.mp3`, OGG/M4A/WAV when detected; default `.mp3`).
 
@@ -169,13 +171,17 @@ static Future<String?> copyToStorage(
 ### `FlutterRingtone.playPreview` / `FlutterRingtone.stopPreview`
 
 ```dart
-static Future<void> playPreview(String uri, {double volume = 1.0})
+static Future<void> playPreview(
+  String uri, {
+  double volume = 1.0,
+  RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
+})
 static Future<void> stopPreview()
 ```
 
 |  |  |
 | --- | --- |
-| **`playPreview`** | Stops any previous preview, then plays the ringtone for `uri`. **`volume`** is applied on **API 26+** (`Ringtone.setVolume`); older APIs use system volume. |
+| **`playPreview`** | Stops any previous preview, then plays the ringtone for `uri` with the audio **`usage`** (default **alarm**, so it follows the alarm volume slider). **`volume`** is applied on **API 28+** (`Ringtone.setVolume`); older APIs use the stream volume. |
 | **`stopPreview`** | Stops the current preview. The Android plugin also stops playback when the activity is detached. |
 | **iOS** | Invocations are effectively no-ops (channel may not implement the behavior). |
 
@@ -212,6 +218,7 @@ Returned by [`pick`](#flutterringtonepick).
 | ------- | -------- | ---------------------------------------- |
 | `uri`   | `String` | Content URI string.                      |
 | `title` | `String` | Display name shown in the picker result. |
+| `isDefault` | `bool` | `true` when the user picked the *Default* entry, which follows the system default sound. |
 
 ### `RingtoneItem`
 
@@ -226,6 +233,10 @@ Returned by [`getRingtones`](#flutterringtonegetringtones).
 ### `RingtonePickerOptions`
 
 Used by [`pick`](#flutterringtonepick). All fields are documented in the [pick](#flutterringtonepick) table above.
+
+### `RingtonePreviewUsage`
+
+Used by [`playPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview): `alarm` (default), `ringtone`, `notification` or `media` — the volume slider the preview follows.
 
 ---
 

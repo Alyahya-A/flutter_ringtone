@@ -1,8 +1,8 @@
 package dev.alyahya.flutter_ringtone
 
 import android.app.Activity
-import android.content.ContentResolver
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
@@ -19,7 +19,6 @@ import io.flutter.plugin.common.MethodChannel.Result
 import io.flutter.plugin.common.PluginRegistry.ActivityResultListener
 import java.io.File
 import java.io.FileOutputStream
-import java.io.InputStream
 
 class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
@@ -108,11 +107,18 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             return
         }
 
+        // A second pick while one is still open would orphan the first Dart
+        // future forever. Complete it as cancelled before starting the new one.
+        pendingPickResult?.success(null)
+        pendingPickResult = null
+
         val includeAlarms = call.argument<Boolean>("includeAlarms") ?: true
         val includeRingtones = call.argument<Boolean>("includeRingtones") ?: true
         val includeNotifications = call.argument<Boolean>("includeNotifications") ?: false
         val hideSilent = call.argument<Boolean>("hideSilent") ?: true
         val hideDefault = call.argument<Boolean>("hideDefault") ?: false
+        val existingUri = call.argument<String>("existingUri")
+        val title = call.argument<String>("title")
 
         var type = 0
         if (includeAlarms) type = type or RingtoneManager.TYPE_ALARM
@@ -124,6 +130,12 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, type)
             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, !hideSilent)
             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, !hideDefault)
+            if (existingUri != null) {
+                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(existingUri))
+            }
+            if (title != null) {
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, title)
+            }
         }
 
         pendingPickResult = result
@@ -162,21 +174,18 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             result.success(
                 mapOf(
                     "uri" to uri.toString(),
-                    "title" to (title ?: "Unknown")
+                    "title" to (title ?: "Unknown"),
+                    "isDefault" to RingtoneManager.isDefault(uri)
                 )
             )
         }
     }
 
+    // Ringtone.getTitle exists since API 1, so every supported version gets a title.
     private fun getRingtoneTitle(uri: Uri): String? {
         val act = activity ?: return null
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val ringtone = RingtoneManager.getRingtone(act, uri)
-                ringtone.getTitle(act)
-            } else {
-                null
-            }
+            RingtoneManager.getRingtone(act, uri)?.getTitle(act)
         } catch (_: Exception) {
             null
         }
@@ -189,11 +198,12 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         }
 
         val uriStr = call.argument<String>("uri") ?: run {
-            result.success(null)
+            result.error("invalid_argument", "uri is required", null)
             return
         }
         val fileName = call.argument<String>("fileName")
 
+        var outFile: File? = null
         try {
             val uri = Uri.parse(uriStr)
             val contentResolver = act.contentResolver
@@ -201,28 +211,40 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             val mimeType = contentResolver.getType(uri) ?: "audio/mpeg"
             val ext = mimeToExt(mimeType)
 
-            val baseName = fileName ?: "ringtone_${uri.hashCode()}_${System.currentTimeMillis()}"
+            val baseName = fileName ?: "ringtone_${Math.abs(uri.hashCode())}_${System.currentTimeMillis()}"
             val ringtonesDir = File(act.filesDir, "ringtones")
             if (!ringtonesDir.exists()) {
                 ringtonesDir.mkdirs()
             }
 
-            val outFile = File(ringtonesDir, "$baseName.$ext")
-            contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(outFile).use { output ->
-                    input.copyTo(output)
+            val target = File(ringtonesDir, "$baseName.$ext")
+            outFile = target
+            val input = contentResolver.openInputStream(uri)
+            if (input == null) {
+                result.error("copy_failed", "Could not open $uriStr for reading", null)
+                return
+            }
+            input.use { stream ->
+                FileOutputStream(target).use { output ->
+                    stream.copyTo(output)
                 }
             }
-            result.success(outFile.absolutePath)
+            result.success(target.absolutePath)
         } catch (e: Exception) {
-            result.success(null)
+            // Never leave a partial file behind: callers must not get a path
+            // to something that cannot be played.
+            outFile?.let { runCatching { it.delete() } }
+            result.error("copy_failed", e.message ?: e.javaClass.simpleName, null)
         }
     }
 
     private fun mimeToExt(mime: String): String = when {
         mime.contains("ogg") -> "ogg"
         mime.contains("m4a") || mime.contains("mp4") -> "m4a"
+        mime.contains("aac") -> "aac"
+        mime.contains("flac") -> "flac"
         mime.contains("wav") -> "wav"
+        mime.contains("amr") -> "amr"
         else -> "mp3"
     }
 
@@ -238,18 +260,35 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             return
         }
         val volume = call.argument<Double>("volume") ?: 1.0
+        val usage = when (call.argument<String>("usage")) {
+            "ringtone" -> AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+            "notification" -> AudioAttributes.USAGE_NOTIFICATION
+            "media" -> AudioAttributes.USAGE_MEDIA
+            else -> AudioAttributes.USAGE_ALARM
+        }
 
         try {
             stopCurrentRingtone()
             val uri = Uri.parse(uriStr)
-            val ringtone = RingtoneManager.getRingtone(act, uri)
-            currentRingtone = ringtone
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ringtone = RingtoneManager.getRingtone(act, uri) ?: run {
+                result.success(null)
+                return
+            }
+            // setAudioAttributes exists since API 21 (our minSdk): play the
+            // preview on the same stream the real sound will use.
+            ringtone.audioAttributes = AudioAttributes.Builder()
+                .setUsage(usage)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            // Ringtone.setVolume exists only from API 28; calling it earlier
+            // throws NoSuchMethodError, which is not an Exception.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 ringtone.volume = volume.toFloat()
             }
+            currentRingtone = ringtone
             ringtone.play()
         } catch (_: Exception) {
-            // Ignore
+            // Preview is best-effort.
         }
         result.success(null)
     }
@@ -257,10 +296,10 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private fun stopCurrentRingtone() {
         try {
             currentRingtone?.stop()
-            currentRingtone = null
         } catch (_: Exception) {
             // Ignore
         }
+        currentRingtone = null
     }
 
     private fun stopPreview(result: Result) {

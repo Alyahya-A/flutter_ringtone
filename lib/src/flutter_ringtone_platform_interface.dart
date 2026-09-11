@@ -35,7 +35,11 @@ abstract class FlutterRingtonePlatform extends PlatformInterface {
     void Function(Object error, StackTrace stackTrace)? onError,
   });
 
-  Future<void> playPreview(String uri, {double volume = 1.0});
+  Future<void> playPreview(
+    String uri, {
+    double volume = 1.0,
+    RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
+  });
 
   Future<void> stopPreview();
 

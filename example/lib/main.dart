@@ -55,11 +55,23 @@ class _DemoPageState extends State<DemoPage> {
 
           _ApiBlock(
             title: 'FlutterRingtone.pick',
-            hint: 'Opens the system picker. You get uri + title only — no file path.',
-            footer: _picked == null ? null : '→ ${_picked!.title}\n${_picked!.uri}',
+            hint:
+                'Opens the system picker (current choice highlighted via existingUri). '
+                'You get uri + title + isDefault — no file path.',
+            footer: _picked == null
+                ? null
+                : '→ ${_picked!.title}${_picked!.isDefault ? ' (Default)' : ''}\n${_picked!.uri}',
             child: FilledButton.tonal(
               onPressed: () async {
-                final r = await FlutterRingtone.pick(options: const RingtonePickerOptions(includeAlarms: true, includeRingtones: true));
+                final r = await FlutterRingtone.pick(
+                  options: RingtonePickerOptions(
+                    includeAlarms: true,
+                    includeRingtones: true,
+                    existingUri: _picked?.uri,
+                    title: 'Choose a sound',
+                  ),
+                  onError: (e, _) => debugPrint('pick failed: $e'),
+                );
                 if (!mounted) return;
                 setState(() {
                   _picked = r;
@@ -80,9 +92,14 @@ class _DemoPageState extends State<DemoPage> {
               onPressed: _picked == null
                   ? null
                   : () async {
-                      final path = await FlutterRingtone.copyToStorage(_picked!.uri, fileName: 'example_ringtone');
+                      String? error;
+                      final path = await FlutterRingtone.copyToStorage(
+                        _picked!.uri,
+                        fileName: 'example_ringtone',
+                        onError: (e, _) => error = '$e',
+                      );
                       if (!mounted) return;
-                      setState(() => _savedPath = path);
+                      setState(() => _savedPath = path ?? 'failed: $error');
                     },
               child: const Text('Run copyToStorage()'),
             ),

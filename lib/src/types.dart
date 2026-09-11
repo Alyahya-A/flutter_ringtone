@@ -6,6 +6,7 @@ class RingtoneResult {
   const RingtoneResult({
     required this.uri,
     required this.title,
+    this.isDefault = false,
   });
 
   /// Content URI (`content://...`).
@@ -14,8 +15,13 @@ class RingtoneResult {
   /// Human-readable ringtone name.
   final String title;
 
+  /// Whether the user picked the picker's *Default* entry, which follows the
+  /// system default sound instead of pointing at one specific file.
+  final bool isDefault;
+
   @override
-  String toString() => 'RingtoneResult(uri: $uri, title: $title)';
+  String toString() =>
+      'RingtoneResult(uri: $uri, title: $title, isDefault: $isDefault)';
 
   @override
   bool operator ==(Object other) =>
@@ -23,10 +29,11 @@ class RingtoneResult {
       other is RingtoneResult &&
           runtimeType == other.runtimeType &&
           uri == other.uri &&
-          title == other.title;
+          title == other.title &&
+          isDefault == other.isDefault;
 
   @override
-  int get hashCode => Object.hash(uri, title);
+  int get hashCode => Object.hash(uri, title, isDefault);
 }
 
 /// Item returned by [FlutterRingtone.getRingtones] for building a custom picker UI.
@@ -70,6 +77,8 @@ class RingtonePickerOptions {
     this.includeNotifications = false,
     this.hideSilent = true,
     this.hideDefault = false,
+    this.existingUri,
+    this.title,
   });
 
   /// Include alarm sounds.
@@ -87,9 +96,31 @@ class RingtonePickerOptions {
   /// Hide "Default" option.
   final bool hideDefault;
 
+  /// Content URI of the current choice, highlighted when the picker opens.
+  final String? existingUri;
+
+  /// Title shown at the top of the picker.
+  final String? title;
+
   @override
   String toString() =>
       'RingtonePickerOptions(includeAlarms: $includeAlarms, '
       'includeRingtones: $includeRingtones, includeNotifications: '
-      '$includeNotifications, hideSilent: $hideSilent, hideDefault: $hideDefault)';
+      '$includeNotifications, hideSilent: $hideSilent, hideDefault: $hideDefault, '
+      'existingUri: $existingUri, title: $title)';
+}
+
+/// Audio usage a preview plays with, so it follows the matching volume slider.
+enum RingtonePreviewUsage {
+  /// Alarm volume (default).
+  alarm,
+
+  /// Ringtone volume.
+  ringtone,
+
+  /// Notification volume.
+  notification,
+
+  /// Media volume.
+  media,
 }

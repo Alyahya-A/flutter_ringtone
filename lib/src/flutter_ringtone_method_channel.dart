@@ -21,13 +21,19 @@ class MethodChannelFlutterRingtone extends FlutterRingtonePlatform {
           'includeNotifications': options.includeNotifications,
           'hideSilent': options.hideSilent,
           'hideDefault': options.hideDefault,
+          'existingUri': options.existingUri,
+          'title': options.title,
         },
       );
       if (result == null) return null;
       final uri = result['uri'] as String?;
       final title = result['title'] as String?;
       if (uri == null || title == null) return null;
-      return RingtoneResult(uri: uri, title: title);
+      return RingtoneResult(
+        uri: uri,
+        title: title,
+        isDefault: result['isDefault'] as bool? ?? false,
+      );
     } catch (e, s) {
       onError?.call(e, s);
       return null;
@@ -50,19 +56,25 @@ class MethodChannelFlutterRingtone extends FlutterRingtonePlatform {
       );
       return path;
     } catch (e, s) {
+      // Native copy failures arrive as PlatformException(code: 'copy_failed').
       onError?.call(e, s);
       return null;
     }
   }
 
   @override
-  Future<void> playPreview(String uri, {double volume = 1.0}) async {
+  Future<void> playPreview(
+    String uri, {
+    double volume = 1.0,
+    RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
+  }) async {
     try {
       await _channel.invokeMethod<void>(
         'playPreview',
         <String, dynamic>{
           'uri': uri,
           'volume': volume,
+          'usage': usage.name,
         },
       );
     } catch (_) {

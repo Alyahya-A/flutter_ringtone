@@ -89,19 +89,26 @@ class FlutterRingtone {
 
   /// Plays a preview of the ringtone at the given URI.
   ///
-  /// Android only. No-op on iOS. Volume control requires API 26+.
+  /// Android only. No-op on iOS. Volume control requires API 28+.
   ///
   /// **MethodChannel:** `playPreview` | Args: `{uri: String, volume: double}` | Returns: —
   ///
-  /// **Details:** Stops previous ringtone before starting new one. On API 26+ uses
-  /// setVolume; on older devices plays at system default volume.
+  /// **Details:** Stops previous ringtone before starting new one. Plays with the
+  /// audio [usage] (default [RingtonePreviewUsage.alarm], so the preview follows
+  /// the alarm volume slider). [volume] is applied on API 28+ (`Ringtone.setVolume`);
+  /// older devices play at the stream volume.
   ///
   /// **Sample:**
   /// ```dart
   /// await FlutterRingtone.playPreview(uri, volume: 0.5);
   /// ```
-  static Future<void> playPreview(String uri, {double volume = 1.0}) {
-    return FlutterRingtonePlatform.instance.playPreview(uri, volume: volume);
+  static Future<void> playPreview(
+    String uri, {
+    double volume = 1.0,
+    RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
+  }) {
+    return FlutterRingtonePlatform.instance
+        .playPreview(uri, volume: volume, usage: usage);
   }
 
   /// Stops the currently playing preview.

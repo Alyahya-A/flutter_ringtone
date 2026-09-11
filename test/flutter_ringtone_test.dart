@@ -6,12 +6,14 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 class MockFlutterRingtonePlatform
     with MockPlatformInterfaceMixin
     implements FlutterRingtonePlatform {
+  RingtonePreviewUsage? lastUsage;
+
   @override
   Future<RingtoneResult?> pick({
     RingtonePickerOptions options = const RingtonePickerOptions(),
     void Function(Object error, StackTrace stackTrace)? onError,
   }) async =>
-      RingtoneResult(uri: 'content://test', title: 'Test');
+      const RingtoneResult(uri: 'content://test', title: 'Test', isDefault: true);
 
   @override
   Future<String?> copyToStorage(
@@ -22,7 +24,13 @@ class MockFlutterRingtonePlatform
       '/path/to/ringtone.mp3';
 
   @override
-  Future<void> playPreview(String uri, {double volume = 1.0}) async {}
+  Future<void> playPreview(
+    String uri, {
+    double volume = 1.0,
+    RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
+  }) async {
+    lastUsage = usage;
+  }
 
   @override
   Future<void> stopPreview() async {}
@@ -51,5 +59,14 @@ void main() {
     expect(result, isNotNull);
     expect(result!.uri, 'content://test');
     expect(result.title, 'Test');
+    expect(result.isDefault, isTrue);
+  });
+
+  test('playPreview defaults to the alarm usage', () async {
+    final mock = MockFlutterRingtonePlatform();
+    FlutterRingtonePlatform.setPlatformInstance(mock);
+
+    await FlutterRingtone.playPreview('content://test');
+    expect(mock.lastUsage, RingtonePreviewUsage.alarm);
   });
 }
