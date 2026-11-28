@@ -40,6 +40,11 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     // Set while Dart listens to FlutterRingtone.previewEvents.
     private var previewEventSink: EventChannel.EventSink? = null
 
+    private var previewPositionChannel: EventChannel? = null
+
+    // Set while Dart listens to FlutterRingtone.previewPositions.
+    private var previewPositionSink: EventChannel.EventSink? = null
+
     // From the engine, so copy, list and preview also work with no activity,
     // for example on a background engine. Only pick needs an activity.
     private var appContext: Context? = null
@@ -68,7 +73,13 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             Executors.newSingleThreadExecutor().also { previewExecutor = it },
             AndroidPreviewBackend(context),
             onEvent = { state, uri -> sendPreviewEvent(state, uri) },
-        ).also { previewPlayer = it }
+            onPosition = { uri, position, duration ->
+                previewPositionSink?.success(previewPosition(uri, position, duration))
+            },
+        ).also {
+            it.positionUpdates = previewPositionSink != null
+            previewPlayer = it
+        }
 
     // Called on the main thread, as EventSink requires.
     private fun sendPreviewEvent(state: String, uri: String) {
@@ -90,6 +101,19 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                 }
             })
         }
+        previewPositionChannel = EventChannel(binding.binaryMessenger, PREVIEW_POSITION_CHANNEL).also {
+            it.setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    previewPositionSink = events
+                    previewPlayer?.positionUpdates = events != null
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    previewPositionSink = null
+                    previewPlayer?.positionUpdates = false
+                }
+            })
+        }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -99,6 +123,9 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         previewEventChannel?.setStreamHandler(null)
         previewEventChannel = null
         previewEventSink = null
+        previewPositionChannel?.setStreamHandler(null)
+        previewPositionChannel = null
+        previewPositionSink = null
         appContext = null
         ioExecutor?.shutdown()
         ioExecutor = null
@@ -163,6 +190,12 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             "playPreview" -> playPreview(call, result)
             "stopPreview" -> stopPreview(result)
             "isPreviewPlaying" -> result.success(previewPlayer?.isPlaying == true)
+            "pausePreview" -> previewControl(result) { it.pause() }
+            "resumePreview" -> previewControl(result) { it.resume() }
+            "seekPreview" -> {
+                val position = previewPositionMs(call.argument<Number>("position"))
+                previewControl(result) { it.seekTo(position) }
+            }
             "getRingtones" -> getRingtones(call, result)
             else -> result.notImplemented()
         }
@@ -384,6 +417,16 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         }
     }
 
+    // Pause, resume and seek: best-effort, always reply once.
+    private fun previewControl(result: Result, action: (PreviewPlayer) -> Unit) {
+        try {
+            previewPlayer?.let(action)
+        } catch (e: Exception) {
+            // Ignore
+        }
+        result.success(null)
+    }
+
     private fun stopPreview(result: Result) {
         stopCurrentPreview()
         result.success(null)
@@ -446,6 +489,9 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         /** Event channel for preview state changes (FlutterRingtone.previewEvents). */
         internal const val PREVIEW_EVENTS_CHANNEL = "flutter_ringtone/preview_events"
 
+        /** Event channel for preview positions (FlutterRingtone.previewPositions). */
+        internal const val PREVIEW_POSITION_CHANNEL = "flutter_ringtone/preview_position"
+
         private val AUDIO_EXTENSIONS = setOf(
             "mp3", "ogg", "oga", "opus", "m4a", "m4r", "aac", "flac", "wav", "amr",
             "mid", "midi", "mka", "3gp",
@@ -499,6 +545,14 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         internal fun previewEvent(state: String, uri: String): Map<String, Any> =
             mapOf("state" to state, "uri" to uri)
 
+        /** One preview position for Dart, in milliseconds (duration -1 when unknown). */
+        internal fun previewPosition(uri: String, position: Int, duration: Int): Map<String, Any> =
+            mapOf("uri" to uri, "position" to position, "duration" to duration)
+
+        /** A seek position from Dart in milliseconds, kept between 0 and Int.MAX_VALUE. */
+        internal fun previewPositionMs(position: Number?): Int =
+            (position?.toLong() ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+
         /** The preview volume from Dart, kept between 0 and 1 (1 when missing). */
         internal fun previewVolume(volume: Double?): Float {
             val value = volume?.toFloat() ?: return 1f
@@ -543,6 +597,10 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
  * Every method runs on the main thread. Sounds are opened on [executor];
  * MediaPlayer callbacks arrive on the main looper. [onEvent] gets the state
  * changes (see [State]) with the uri of the sound, on the main thread.
+ * [onPosition] gets the position and length in milliseconds (length -1 when
+ * unknown) while [positionUpdates] is on: every [POSITION_INTERVAL_MS] while
+ * playing, and after a pause or a seek. Sounds played by the system Ringtone
+ * cannot pause, seek or report a position.
  * [clock] is in milliseconds (uptime), replaced in unit tests.
  */
 internal class PreviewPlayer(
@@ -550,6 +608,7 @@ internal class PreviewPlayer(
     private val executor: Executor,
     private val backend: Backend,
     private val onEvent: (state: String, uri: String) -> Unit = { _, _ -> },
+    private val onPosition: (uri: String, position: Int, duration: Int) -> Unit = { _, _, _ -> },
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
 ) {
     /**
@@ -566,6 +625,7 @@ internal class PreviewPlayer(
     /** The state names sent to Dart, matching RingtonePreviewState. */
     internal object State {
         const val STARTED = "started"
+        const val PAUSED = "paused"
         const val STOPPED = "stopped"
         const val COMPLETED = "completed"
     }
@@ -593,6 +653,10 @@ internal class PreviewPlayer(
         var system: SystemSound? = null
         var triedSystem = false
         var started = false
+        var paused = false
+
+        // A seek asked for while the sound was still opening.
+        var pendingSeek: Int? = null
 
         fun reply() {
             val callback = done ?: return
@@ -603,9 +667,50 @@ internal class PreviewPlayer(
 
     private var session: Session? = null
 
-    /** Whether a preview is playing right now. */
+    /** Whether a preview is playing right now (not paused). */
     val isPlaying: Boolean
-        get() = session?.started == true
+        get() = session?.let { it.started && !it.paused } == true
+
+    /** Whether [onPosition] gets updates. Turned on while Dart listens. */
+    var positionUpdates = false
+        set(value) {
+            field = value
+            if (value) {
+                reportPosition()
+                startTicker()
+            }
+        }
+
+    private var ticking = false
+    private val tick = object : Runnable {
+        override fun run() {
+            ticking = false
+            if (!canTick()) return
+            reportPosition()
+            scheduleTick()
+        }
+    }
+
+    private fun canTick() = positionUpdates && isPlaying && session?.player != null
+
+    private fun startTicker() {
+        if (!ticking && canTick()) scheduleTick()
+    }
+
+    private fun scheduleTick() {
+        ticking = true
+        mainHandler.postDelayed(tick, POSITION_INTERVAL_MS)
+    }
+
+    private fun reportPosition() {
+        if (!positionUpdates) return
+        val s = session ?: return
+        val player = s.player ?: return
+        if (!s.started) return
+        val position = runCatching { player.currentPosition }.getOrNull() ?: return
+        val duration = runCatching { player.duration }.getOrDefault(-1)
+        onPosition(s.request.uri, position, duration)
+    }
 
     /**
      * Stops the current preview and plays [request]. [done] runs once: when
@@ -621,6 +726,56 @@ internal class PreviewPlayer(
     /** Stops the current preview, if any. */
     fun stop() {
         session?.let { end(it, State.STOPPED) }
+    }
+
+    /** Pauses the playing preview. Does nothing for the system Ringtone. */
+    fun pause() {
+        val s = session ?: return
+        val player = s.player ?: return
+        if (!s.started || s.paused) return
+        try {
+            player.pause()
+        } catch (e: IllegalStateException) {
+            return
+        }
+        s.paused = true
+        onEvent(State.PAUSED, s.request.uri)
+        reportPosition()
+    }
+
+    /** Resumes a paused preview where it was paused. */
+    fun resume() {
+        val s = session ?: return
+        val player = s.player ?: return
+        if (!s.paused) return
+        try {
+            player.start()
+        } catch (e: IllegalStateException) {
+            return
+        }
+        s.paused = false
+        started(s)
+    }
+
+    /**
+     * Moves the preview to [positionMs] from the start, playing or paused.
+     * A seek while the sound is still opening applies when it starts.
+     * Does nothing for the system Ringtone.
+     */
+    fun seekTo(positionMs: Int) {
+        val s = session ?: return
+        val target = positionMs.coerceAtLeast(0)
+        val player = s.player
+        if (!s.started) {
+            if (s.system == null) s.pendingSeek = target
+            return
+        }
+        if (player == null) return
+        try {
+            player.seekTo(target)
+        } catch (e: IllegalStateException) {
+            // Not seekable in this state.
+        }
     }
 
     private fun open(s: Session, systemOnly: Boolean) {
@@ -683,6 +838,8 @@ internal class PreviewPlayer(
         player.setOnPreparedListener {
             if (s !== session) return@setOnPreparedListener
             try {
+                s.pendingSeek?.let { position -> it.seekTo(position) }
+                s.pendingSeek = null
                 it.start()
             } catch (e: IllegalStateException) {
                 fallBack(s)
@@ -692,6 +849,9 @@ internal class PreviewPlayer(
         }
         player.setOnCompletionListener {
             if (s === session) end(s, State.COMPLETED)
+        }
+        player.setOnSeekCompleteListener {
+            if (s === session) reportPosition()
         }
         player.setOnErrorListener { _, _, _ ->
             if (s === session) {
@@ -709,10 +869,13 @@ internal class PreviewPlayer(
         }
     }
 
+    // Playing now: first start, or resumed after a pause.
     private fun started(s: Session) {
         s.started = true
         onEvent(State.STARTED, s.request.uri)
         s.reply()
+        reportPosition()
+        startTicker()
     }
 
     // The system Ringtone has no completion callback: check it while it plays.
@@ -770,6 +933,7 @@ internal class PreviewPlayer(
         if (session === s) session = null
         if (s.started) {
             s.started = false
+            s.paused = false
             onEvent(state, s.request.uri)
         }
         s.reply()
@@ -779,12 +943,14 @@ internal class PreviewPlayer(
         runCatching { player.setOnPreparedListener(null) }
         runCatching { player.setOnCompletionListener(null) }
         runCatching { player.setOnErrorListener(null) }
+        runCatching { player.setOnSeekCompleteListener(null) }
         runCatching { player.release() }
     }
 
     internal companion object {
         const val SYSTEM_SOUND_POLL_MS = 250L
         const val SYSTEM_SOUND_GRACE_MS = 2000L
+        const val POSITION_INTERVAL_MS = 200L
     }
 }
 

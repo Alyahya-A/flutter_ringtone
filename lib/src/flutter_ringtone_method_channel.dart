@@ -10,7 +10,16 @@ class MethodChannelFlutterRingtone extends FlutterRingtonePlatform {
   static const EventChannel _previewEventChannel =
       EventChannel('flutter_ringtone/preview_events');
 
+  static const EventChannel _previewPositionChannel =
+      EventChannel('flutter_ringtone/preview_position');
+
   Stream<RingtonePreviewEvent>? _previewEvents;
+  Stream<RingtonePreviewPosition>? _previewPositions;
+
+  // The plugin only exists on Android. Elsewhere, listening to an event
+  // channel would report a missing plugin error.
+  static bool get _hasEventChannels =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
   Future<RingtoneResult?> pick({
@@ -118,10 +127,58 @@ class MethodChannelFlutterRingtone extends FlutterRingtonePlatform {
   }
 
   @override
+  Future<void> pausePreview() => _invokeQuietly('pausePreview');
+
+  @override
+  Future<void> resumePreview() => _invokeQuietly('resumePreview');
+
+  @override
+  Future<void> seekPreview(Duration position) => _invokeQuietly(
+        'seekPreview',
+        <String, dynamic>{'position': position.inMilliseconds},
+      );
+
+  // No-op on unsupported platforms (the plugin is Android-only).
+  Future<void> _invokeQuietly(String method, [Object? arguments]) async {
+    try {
+      await _channel.invokeMethod<void>(method, arguments);
+    } catch (_) {}
+  }
+
+  @override
+  Stream<RingtonePreviewPosition> get previewPositions {
+    if (!_hasEventChannels) {
+      return const Stream<RingtonePreviewPosition>.empty();
+    }
+    return _previewPositions ??= _previewPositionChannel
+        .receiveBroadcastStream()
+        .map(parsePreviewPosition)
+        .where((position) => position != null)
+        .cast<RingtonePreviewPosition>();
+  }
+
+  /// Parses one native position (`{uri: String, position: int, duration:
+  /// int}`, in milliseconds, duration -1 when unknown). Returns `null` for
+  /// malformed events.
+  @visibleForTesting
+  static RingtonePreviewPosition? parsePreviewPosition(Object? raw) {
+    if (raw is! Map<Object?, Object?>) return null;
+    final uri = raw['uri'];
+    final position = raw['position'];
+    final duration = raw['duration'];
+    if (uri is! String || position is! int) return null;
+    return RingtonePreviewPosition(
+      uri: uri,
+      position: Duration(milliseconds: position),
+      duration: duration is int && duration >= 0
+          ? Duration(milliseconds: duration)
+          : null,
+    );
+  }
+
+  @override
   Stream<RingtonePreviewEvent> get previewEvents {
-    // The plugin only exists on Android. Elsewhere, listening to the event
-    // channel would report a missing plugin error.
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_hasEventChannels) {
       return const Stream<RingtonePreviewEvent>.empty();
     }
     return _previewEvents ??= _previewEventChannel

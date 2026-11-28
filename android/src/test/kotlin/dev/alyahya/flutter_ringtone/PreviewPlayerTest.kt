@@ -46,6 +46,7 @@ internal class PreviewPlayerTest {
     private val backend = FakeBackend()
     private var replies = 0
     private val events = mutableListOf<Pair<String, String>>()
+    private val positions = mutableListOf<Pair<Int, Int>>()
     private val delayed = mutableListOf<Runnable>()
     private var now = 0L
     private val player = PreviewPlayer(
@@ -53,6 +54,7 @@ internal class PreviewPlayerTest {
         Executor { it.run() },
         backend,
         onEvent = { state, uri -> events.add(state to uri) },
+        onPosition = { _, position, duration -> positions.add(position to duration) },
         clock = { now },
     )
 
@@ -314,6 +316,145 @@ internal class PreviewPlayerTest {
         assertEquals(1, delayed.size)
         player.stop()
         assertEquals(listOf("started", "stopped"), events.map { it.first })
+    }
+
+    @Test
+    fun pause_pausesAndReportsPaused() {
+        val mp = startedPlayer()
+        player.pause()
+        Mockito.verify(mp).pause()
+        assertEquals(listOf("started", "paused"), events.map { it.first })
+        assertFalse(player.isPlaying)
+        // Pausing again changes nothing.
+        player.pause()
+        assertEquals(2, events.size)
+    }
+
+    @Test
+    fun resume_playsAgainAndReportsStarted() {
+        val mp = startedPlayer()
+        player.pause()
+        player.resume()
+        Mockito.verify(mp, Mockito.times(2)).start()
+        assertEquals(listOf("started", "paused", "started"), events.map { it.first })
+        assertTrue(player.isPlaying)
+    }
+
+    @Test
+    fun resume_withoutPauseDoesNothing() {
+        val mp = startedPlayer()
+        player.resume()
+        Mockito.verify(mp, Mockito.times(1)).start()
+        assertEquals(1, events.size)
+    }
+
+    @Test
+    fun stop_whilePausedReportsStopped() {
+        startedPlayer()
+        player.pause()
+        player.stop()
+        assertEquals(listOf("started", "paused", "stopped"), events.map { it.first })
+    }
+
+    @Test
+    fun pauseAndSeek_doNothingWithoutAPreview() {
+        player.pause()
+        player.resume()
+        player.seekTo(1000)
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun pause_doesNothingForTheSystemRingtone() {
+        backend.sourceError = SecurityException("no access")
+        play()
+        player.pause()
+        assertEquals(listOf("started"), events.map { it.first })
+        assertTrue(player.isPlaying)
+    }
+
+    @Test
+    fun seekTo_movesThePlayingSound() {
+        val mp = startedPlayer()
+        player.seekTo(1500)
+        Mockito.verify(mp).seekTo(1500)
+        player.seekTo(-20)
+        Mockito.verify(mp).seekTo(0)
+    }
+
+    @Test
+    fun seekTo_whileOpeningAppliesBeforeTheStart() {
+        play()
+        val mp = backend.players.single()
+        player.seekTo(800)
+        Mockito.verify(mp, Mockito.never()).seekTo(Mockito.anyInt())
+        preparedListener(mp).onPrepared(mp)
+        val order = Mockito.inOrder(mp)
+        order.verify(mp).seekTo(800)
+        order.verify(mp).start()
+    }
+
+    @Test
+    fun positions_areReportedWhilePlaying() {
+        player.positionUpdates = true
+        val mp = startedPlayer()
+        Mockito.`when`(mp.duration).thenReturn(3000)
+        Mockito.`when`(mp.currentPosition).thenReturn(200)
+        runDelayed(PreviewPlayer.POSITION_INTERVAL_MS)
+        Mockito.`when`(mp.currentPosition).thenReturn(400)
+        runDelayed(PreviewPlayer.POSITION_INTERVAL_MS)
+        assertEquals(listOf(200 to 3000, 400 to 3000), positions.takeLast(2))
+    }
+
+    @Test
+    fun positions_stopWhilePausedAndAfterTheEnd() {
+        player.positionUpdates = true
+        val mp = startedPlayer()
+        player.pause()
+        // One update for the paused position, then the ticker stops.
+        val afterPause = positions.size
+        runDelayed(PreviewPlayer.POSITION_INTERVAL_MS)
+        assertEquals(afterPause, positions.size)
+        assertTrue(delayed.isEmpty())
+        player.resume()
+        player.stop()
+        val afterStop = positions.size
+        runDelayed(PreviewPlayer.POSITION_INTERVAL_MS)
+        assertEquals(afterStop, positions.size)
+        assertTrue(delayed.isEmpty())
+        Mockito.verify(mp).pause()
+    }
+
+    @Test
+    fun positions_needAListener() {
+        startedPlayer()
+        runDelayed(PreviewPlayer.POSITION_INTERVAL_MS)
+        assertTrue(positions.isEmpty())
+        assertTrue(delayed.isEmpty())
+    }
+
+    @Test
+    fun positions_areReportedAfterASeek() {
+        player.positionUpdates = true
+        val mp = startedPlayer()
+        Mockito.`when`(mp.currentPosition).thenReturn(1200)
+        player.seekTo(1200)
+        val captor = ArgumentCaptor.forClass(MediaPlayer.OnSeekCompleteListener::class.java)
+        Mockito.verify(mp, Mockito.atLeastOnce()).setOnSeekCompleteListener(captor.capture())
+        captor.allValues.first { it != null }.onSeekComplete(mp)
+        assertEquals(1200, positions.last().first)
+    }
+
+    @Test
+    fun previewPosition_andSeekArguments() {
+        assertEquals(
+            mapOf("uri" to "content://x", "position" to 5, "duration" to -1),
+            FlutterRingtonePlugin.previewPosition("content://x", 5, -1),
+        )
+        assertEquals(0, FlutterRingtonePlugin.previewPositionMs(null))
+        assertEquals(0, FlutterRingtonePlugin.previewPositionMs(-5))
+        assertEquals(1500, FlutterRingtonePlugin.previewPositionMs(1500))
+        assertEquals(Int.MAX_VALUE, FlutterRingtonePlugin.previewPositionMs(10_000_000_000L))
     }
 
     @Test

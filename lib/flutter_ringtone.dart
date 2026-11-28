@@ -150,10 +150,83 @@ class FlutterRingtone {
     return FlutterRingtonePlatform.instance.stopPreview();
   }
 
+  /// Pauses the playing preview, keeping its position.
+  ///
+  /// Sends [RingtonePreviewState.paused]. Does nothing when no preview is
+  /// playing, for sounds played by the system `Ringtone` fallback (sounds the
+  /// app cannot open itself), and on other platforms.
+  ///
+  /// **MethodChannel:** `pausePreview` | Args: none | Returns: nothing
+  ///
+  /// **Sample:**
+  /// ```dart
+  /// await FlutterRingtone.pausePreview();
+  /// ```
+  static Future<void> pausePreview() {
+    return FlutterRingtonePlatform.instance.pausePreview();
+  }
+
+  /// Resumes a preview paused by [pausePreview], where it was paused.
+  ///
+  /// Sends [RingtonePreviewState.started]. Does nothing when no preview is
+  /// paused, and on other platforms.
+  ///
+  /// **MethodChannel:** `resumePreview` | Args: none | Returns: nothing
+  ///
+  /// **Sample:**
+  /// ```dart
+  /// await FlutterRingtone.resumePreview();
+  /// ```
+  static Future<void> resumePreview() {
+    return FlutterRingtonePlatform.instance.resumePreview();
+  }
+
+  /// Moves the current preview to [position] from the start, while it plays
+  /// or is paused.
+  ///
+  /// Negative positions count as zero. Called right after [playPreview],
+  /// before the sound starts, the seek applies when it starts. Does nothing
+  /// for sounds played by the system `Ringtone` fallback, and on other
+  /// platforms.
+  ///
+  /// **MethodChannel:** `seekPreview` | Args: `{position: int}` (milliseconds)
+  /// | Returns: nothing
+  ///
+  /// **Sample:**
+  /// ```dart
+  /// await FlutterRingtone.seekPreview(const Duration(seconds: 2));
+  /// ```
+  static Future<void> seekPreview(Duration position) {
+    return FlutterRingtonePlatform.instance.seekPreview(position);
+  }
+
+  /// A broadcast stream of the preview's position, for progress bars.
+  ///
+  /// While someone listens, sends a [RingtonePreviewPosition] about 5 times a
+  /// second while a preview plays, once when it starts, pauses or resumes, and
+  /// once after each [seekPreview]. Nothing is sent for sounds played by the
+  /// system `Ringtone` fallback. Empty on other platforms.
+  ///
+  /// **EventChannel:** `flutter_ringtone/preview_position` | Events:
+  /// `{uri: String, position: int, duration: int}` (milliseconds, duration -1
+  /// when unknown)
+  ///
+  /// **Sample:**
+  /// ```dart
+  /// FlutterRingtone.previewPositions.listen((p) {
+  ///   final total = p.duration?.inMilliseconds ?? 0;
+  ///   setState(() => progress =
+  ///       total == 0 ? 0 : p.position.inMilliseconds / total);
+  /// });
+  /// ```
+  static Stream<RingtonePreviewPosition> get previewPositions {
+    return FlutterRingtonePlatform.instance.previewPositions;
+  }
+
   /// Whether a preview is playing right now.
   ///
-  /// `true` from the moment a preview starts until it stops or completes.
-  /// Returns `false` on other platforms.
+  /// `true` from the moment a preview starts until it pauses, stops or
+  /// completes. Returns `false` on other platforms.
   ///
   /// **MethodChannel:** `isPreviewPlaying` | Args: none | Returns: `bool`
   ///
@@ -171,7 +244,9 @@ class FlutterRingtone {
   ///
   /// Each [RingtonePreviewEvent] has the new [RingtonePreviewState] and the
   /// uri the preview was started with:
-  /// - [RingtonePreviewState.started] when the sound starts playing.
+  /// - [RingtonePreviewState.started] when the sound starts playing, and
+  ///   again after [resumePreview].
+  /// - [RingtonePreviewState.paused] after [pausePreview].
   /// - [RingtonePreviewState.stopped] when [stopPreview], a new
   ///   [playPreview] or a playback error ends it early. Starting a new
   ///   preview reports `stopped` for the old one first.

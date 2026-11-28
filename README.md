@@ -25,6 +25,7 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
   - [`FlutterRingtone.copyToStorage`](#flutterringtonecopytostorage)
   - [`FlutterRingtone.playPreview` / `stopPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview)
   - [`FlutterRingtone.previewEvents` / `isPreviewPlaying`](#flutterringtonepreviewevents--flutterringtoneispreviewplaying)
+  - [`FlutterRingtone.pausePreview` / `resumePreview` / `seekPreview` / `previewPositions`](#flutterringtonepausepreview--resumepreview--seekpreview--previewpositions)
   - [`FlutterRingtone.getRingtones`](#flutterringtonegetringtones)
 - [Data types](#data-types)
 - [Error handling](#error-handling)
@@ -45,7 +46,8 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
 | **Pick** | Opens Android’s native [`ACTION_RINGTONE_PICKER`](https://developer.android.com/reference/android/media/RingtoneManager#ACTION_RINGTONE_PICKER) UI. Returns a content `uri` and display `title`. |
 | **Copy to storage** | Copies from a `content://` URI into the app’s **internal** files directory (`files/ringtones/`) so you get a regular file path (e.g. for other APIs that need a path). |
 | **Preview** | Plays a ringtone by URI with `MediaPlayer`; stops any previous preview first. Plays on the alarm volume by default (`usage`), with an optional volume that works on every Android version. |
-| **Preview state** | `isPreviewPlaying()` and a `previewEvents` stream (started, stopped, completed) to keep your UI in sync. |
+| **Preview state** | `isPreviewPlaying()` and a `previewEvents` stream (started, paused, stopped, completed) to keep your UI in sync. |
+| **Pause and seek** | `pausePreview`, `resumePreview`, `seekPreview`, and a `previewPositions` stream for progress bars. |
 | **List** | Enumerates system ringtones (alarms / ringtones / notifications) for building your own list UI. Deduplicated by URI, sorted by title. |
 
 ---
@@ -214,12 +216,13 @@ static Future<bool> isPreviewPlaying()
 |  |  |
 | --- | --- |
 | **`previewEvents`** | A broadcast stream of [`RingtonePreviewEvent`](#ringtonepreviewevent)s: the new [`RingtonePreviewState`](#ringtonepreviewstate) and the `uri` the preview was started with. |
-| **`isPreviewPlaying`** | `true` from the moment a preview starts until it stops or completes. |
+| **`isPreviewPlaying`** | `true` from the moment a preview starts until it pauses, stops or completes. |
 | **Other platforms** | `previewEvents` is empty and `isPreviewPlaying` returns `false`. |
 
 | State | Sent when |
 | --- | --- |
-| `started` | The sound starts playing. |
+| `started` | The sound starts playing, or plays again after `resumePreview`. |
+| `paused` | `pausePreview` paused it. |
 | `stopped` | `stopPreview`, a new `playPreview` or a playback error ends the preview early. A new preview reports `stopped` for the old one before its own `started`. |
 | `completed` | The sound played to the end (never sent for a looping preview). |
 
@@ -231,6 +234,38 @@ final sub = FlutterRingtone.previewEvents.listen((event) {
       event.state == RingtonePreviewState.started ? event.uri : null);
 });
 // In dispose(): sub.cancel();
+```
+
+---
+
+### `FlutterRingtone.pausePreview` / `resumePreview` / `seekPreview` / `previewPositions`
+
+```dart
+static Future<void> pausePreview()
+static Future<void> resumePreview()
+static Future<void> seekPreview(Duration position)
+static Stream<RingtonePreviewPosition> get previewPositions
+```
+
+|  |  |
+| --- | --- |
+| **`pausePreview`** | Pauses the playing preview and keeps its position. Sends `paused`. Does nothing when nothing plays. |
+| **`resumePreview`** | Goes on from where the preview was paused. Sends `started`. |
+| **`seekPreview`** | Moves the preview to `position` from the start, while it plays or is paused. Negative positions count as zero. Right after `playPreview`, before the sound starts, the seek applies when it starts. |
+| **`previewPositions`** | A broadcast stream of [`RingtonePreviewPosition`](#ringtonepreviewposition)s while someone listens: about 5 times a second while a preview plays, and once when it starts, pauses or resumes, and after each seek. |
+| **Other platforms** | No-ops; `previewPositions` is empty. |
+
+Sounds the app cannot open itself are played by the system `Ringtone` fallback (see [`playPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview)): they cannot pause or seek, and send no positions.
+
+```dart
+FlutterRingtone.previewPositions.listen((p) {
+  final total = p.duration?.inMilliseconds ?? 0;
+  setState(() => progress = total == 0 ? 0 : p.position.inMilliseconds / total);
+});
+
+await FlutterRingtone.pausePreview();
+await FlutterRingtone.seekPreview(const Duration(seconds: 2));
+await FlutterRingtone.resumePreview();
 ```
 
 ---
@@ -293,7 +328,17 @@ Sent by [`previewEvents`](#flutterringtonepreviewevents--flutterringtoneisprevie
 
 ### `RingtonePreviewState`
 
-`started`, `stopped` or `completed`; see [`previewEvents`](#flutterringtonepreviewevents--flutterringtoneispreviewplaying).
+`started`, `paused`, `stopped` or `completed`; see [`previewEvents`](#flutterringtonepreviewevents--flutterringtoneispreviewplaying).
+
+### `RingtonePreviewPosition`
+
+Sent by [`previewPositions`](#flutterringtonepausepreview--resumepreview--seekpreview--previewpositions).
+
+| Field      | Type        | Description                                  |
+| ---------- | ----------- | -------------------------------------------- |
+| `uri`      | `String`    | The uri the preview was started with.        |
+| `position` | `Duration`  | Time from the start of the sound.            |
+| `duration` | `Duration?` | Length of the sound, `null` when not known.  |
 
 ### `RingtonePreviewOptions`
 
@@ -308,7 +353,7 @@ Used by [`playPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview)
 ## Error handling
 
 - **`pick`** and **`copyToStorage`** accept an optional **`onError`** callback. Channel or deserialization errors are passed there; the future still completes with **`null`**.
-- **`playPreview`** / **`stopPreview`** / **`isPreviewPlaying`** swallow errors on unsupported platforms.
+- **`playPreview`**, **`stopPreview`**, **`pausePreview`**, **`resumePreview`**, **`seekPreview`** and **`isPreviewPlaying`** swallow errors on unsupported platforms.
 - **`getRingtones`** returns **`[]`** on failure.
 
 Use `onError` for logging or analytics; use **`null` / empty list** for control flow.
@@ -325,6 +370,8 @@ The plugin implements Android only. On iOS, web and desktop it is not registered
 | `copyToStorage`               | `null`          |
 | `playPreview` / `stopPreview` | No-op           |
 | `previewEvents`               | Empty stream    |
+| `pausePreview` / `resumePreview` / `seekPreview` | No-op |
+| `previewPositions`            | Empty stream    |
 | `isPreviewPlaying`            | `false`         |
 | `getRingtones`                | `[]`            |
 
@@ -362,7 +409,7 @@ The default implementation is `MethodChannelFlutterRingtone` (`lib/src/flutter_r
 
 - **Picker:** `Intent(RingtoneManager.ACTION_RINGTONE_PICKER)` with extras derived from [`RingtonePickerOptions`](#ringtonepickeroptions).
 - **Copy:** `ContentResolver.openInputStream(uri)` → `filesDir/ringtones/`.
-- **Preview:** `MediaPlayer` with `AudioAttributes` for the `usage`. The sound is opened on a background thread. Sounds the app cannot open itself fall back to the system `Ringtone`. The preview stops when the activity is detached. State changes go to Dart through the event channel `flutter_ringtone/preview_events`; for the system `Ringtone` fallback, which has no completion callback, the plugin checks `Ringtone.isPlaying` every 250 ms. Looping uses `MediaPlayer.setLooping`; the fallback restarts the sound when it ends.
+- **Preview:** `MediaPlayer` with `AudioAttributes` for the `usage`. The sound is opened on a background thread. Sounds the app cannot open itself fall back to the system `Ringtone`. The preview stops when the activity is detached. State changes go to Dart through the event channel `flutter_ringtone/preview_events`; for the system `Ringtone` fallback, which has no completion callback, the plugin checks `Ringtone.isPlaying` every 250 ms. Looping uses `MediaPlayer.setLooping`; the fallback restarts the sound when it ends. Positions go through the event channel `flutter_ringtone/preview_position`, only while Dart listens.
 - **List:** `RingtoneManager` cursor.
 - **Permissions:** Standard picker and reading system ringtones do not require extra manifest permissions for the flows above. If you use URIs or paths in ways that need storage permissions on older devices, that is **your app’s** policy, not this plugin’s default.
 

@@ -115,6 +115,41 @@ class RingtonePickerOptions {
       'existingUri: $existingUri, title: $title)';
 }
 
+/// Where a preview is, from [FlutterRingtone.previewPositions].
+class RingtonePreviewPosition {
+  /// Creates a position. The plugin builds these; tests and fakes can too.
+  const RingtonePreviewPosition({
+    required this.uri,
+    required this.position,
+    this.duration,
+  });
+
+  /// The uri the preview was started with.
+  final String uri;
+
+  /// Time from the start of the sound.
+  final Duration position;
+
+  /// Length of the sound, or `null` when it is not known.
+  final Duration? duration;
+
+  @override
+  String toString() => 'RingtonePreviewPosition(uri: $uri, '
+      'position: $position, duration: $duration)';
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RingtonePreviewPosition &&
+          runtimeType == other.runtimeType &&
+          uri == other.uri &&
+          position == other.position &&
+          duration == other.duration;
+
+  @override
+  int get hashCode => Object.hash(uri, position, duration);
+}
+
 /// How a preview plays, for [FlutterRingtonePlatform.playPreviewWithOptions].
 ///
 /// Apps pass these as named arguments of [FlutterRingtone.playPreview].
@@ -173,8 +208,12 @@ enum RingtonePreviewUsage {
 
 /// What happened to a preview, reported by [FlutterRingtone.previewEvents].
 enum RingtonePreviewState {
-  /// The sound started playing.
+  /// The sound started playing, or plays again after
+  /// [FlutterRingtone.resumePreview].
   started,
+
+  /// The preview was paused by [FlutterRingtone.pausePreview].
+  paused,
 
   /// The preview was stopped before the end: by [FlutterRingtone.stopPreview],
   /// by a new [FlutterRingtone.playPreview], or by a playback error.

@@ -41,6 +41,8 @@ class _DemoPageState extends State<DemoPage> {
       FlutterRingtone.playPreview(uri, volume: _volume, usage: _usage, loop: _loop);
 
   StreamSubscription<RingtonePreviewEvent>? _previewSub;
+  StreamSubscription<RingtonePreviewPosition>? _positionSub;
+  RingtonePreviewPosition? _position;
   RingtonePreviewEvent? _lastEvent;
   bool? _isPlaying;
 
@@ -52,13 +54,22 @@ class _DemoPageState extends State<DemoPage> {
   void initState() {
     super.initState();
     _previewSub = FlutterRingtone.previewEvents.listen((event) {
-      if (mounted) setState(() => _lastEvent = event);
+      if (!mounted) return;
+      setState(() {
+        _lastEvent = event;
+        final ended = event.state == RingtonePreviewState.stopped || event.state == RingtonePreviewState.completed;
+        if (ended) _position = null;
+      });
+    });
+    _positionSub = FlutterRingtone.previewPositions.listen((p) {
+      if (mounted) setState(() => _position = p);
     });
   }
 
   @override
   void dispose() {
     _previewSub?.cancel();
+    _positionSub?.cancel();
     FlutterRingtone.stopPreview();
     super.dispose();
   }
@@ -191,6 +202,18 @@ class _DemoPageState extends State<DemoPage> {
                   ],
                 ),
                 const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(onPressed: () => FlutterRingtone.pausePreview(), child: const Text('pausePreview')),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(onPressed: () => FlutterRingtone.resumePreview(), child: const Text('resumePreview')),
+                    ),
+                  ],
+                ),
+                _PositionBar(position: _position),
                 OutlinedButton(
                   onPressed: () async {
                     final playing = await FlutterRingtone.isPreviewPlaying();
@@ -264,6 +287,36 @@ class _DemoPageState extends State<DemoPage> {
           const SizedBox(height: 24),
         ],
       ),
+    );
+  }
+}
+
+// previewPositions as a slider; dragging it calls seekPreview.
+class _PositionBar extends StatelessWidget {
+  const _PositionBar({required this.position});
+
+  final RingtonePreviewPosition? position;
+
+  static String _format(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}.${(d.inMilliseconds % 1000 ~/ 100)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final p = position;
+    final total = p?.duration?.inMilliseconds ?? 0;
+    final at = p?.position.inMilliseconds ?? 0;
+    final t = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Text(p == null ? '-:--' : _format(p.position), style: t.bodySmall),
+        Expanded(
+          child: Slider(
+            value: total == 0 ? 0 : at.clamp(0, total).toDouble(),
+            max: total == 0 ? 1 : total.toDouble(),
+            onChanged: total == 0 ? null : (v) => FlutterRingtone.seekPreview(Duration(milliseconds: v.round())),
+          ),
+        ),
+        Text(p?.duration == null ? '-:--' : _format(p!.duration!), style: t.bodySmall),
+      ],
     );
   }
 }

@@ -96,6 +96,27 @@ class MockFlutterRingtonePlatform
   @override
   Future<bool> isPreviewPlaying() async => true;
 
+  final controls = <String>[];
+
+  @override
+  Future<void> pausePreview() async => controls.add('pause');
+
+  @override
+  Future<void> resumePreview() async => controls.add('resume');
+
+  @override
+  Future<void> seekPreview(Duration position) async =>
+      controls.add('seek ${position.inMilliseconds}');
+
+  @override
+  Stream<RingtonePreviewPosition> get previewPositions => Stream.value(
+        const RingtonePreviewPosition(
+          uri: 'content://test',
+          position: Duration(seconds: 1),
+          duration: Duration(seconds: 3),
+        ),
+      );
+
   @override
   Stream<RingtonePreviewEvent> get previewEvents => Stream.value(
         const RingtonePreviewEvent(
@@ -197,5 +218,22 @@ void main() {
 
     expect(await FlutterRingtone.isPreviewPlaying(), isFalse);
     expect(await FlutterRingtone.previewEvents.isEmpty, isTrue);
+    expect(await FlutterRingtone.previewPositions.isEmpty, isTrue);
+    await FlutterRingtone.pausePreview();
+    await FlutterRingtone.resumePreview();
+    await FlutterRingtone.seekPreview(const Duration(seconds: 1));
+  });
+
+  test('pause, resume, seek and positions delegate to platform', () async {
+    final mock = MockFlutterRingtonePlatform();
+    FlutterRingtonePlatform.instance = mock;
+
+    await FlutterRingtone.pausePreview();
+    await FlutterRingtone.resumePreview();
+    await FlutterRingtone.seekPreview(const Duration(milliseconds: 1500));
+    expect(mock.controls, ['pause', 'resume', 'seek 1500']);
+    final position = await FlutterRingtone.previewPositions.first;
+    expect(position.position, const Duration(seconds: 1));
+    expect(position.duration, const Duration(seconds: 3));
   });
 }
