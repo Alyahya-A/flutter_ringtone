@@ -50,6 +50,7 @@ internal class FlutterRingtonePluginTest {
     fun baseNameFor_dropsAudioExtension() {
         assertEquals("alarm", FlutterRingtonePlugin.baseNameFor("alarm.mp3"))
         assertEquals("alarm", FlutterRingtonePlugin.baseNameFor("alarm.OGG"))
+        assertEquals("alarm", FlutterRingtonePlugin.baseNameFor("alarm.opus"))
     }
 
     @Test
@@ -73,6 +74,36 @@ internal class FlutterRingtonePluginTest {
         assertEquals(id, item["id"])
         assertEquals("content://media/1", item["uri"])
         assertEquals("Alarm", item["title"])
+    }
+
+    @Test
+    fun extensionFor_keepsTheSourceFileExtension() {
+        val none: (String) -> String? = { null }
+        assertEquals("ogg", FlutterRingtonePlugin.extensionFor("audio/ogg", "ANDROMEDA.ogg", none))
+        assertEquals("opus", FlutterRingtonePlugin.extensionFor(null, "tone.OPUS", none))
+    }
+
+    @Test
+    fun extensionFor_prefersTheUsualExtensionForCommonTypes() {
+        // MimeTypeMap returns "oga" for audio/ogg on Android 16.
+        val system: (String) -> String? = { if (it == "audio/ogg") "oga" else null }
+        assertEquals("ogg", FlutterRingtonePlugin.extensionFor("audio/ogg", null, system))
+        assertEquals("m4a", FlutterRingtonePlugin.extensionFor("audio/mp4", "track", system))
+        assertEquals("wav", FlutterRingtonePlugin.extensionFor("Audio/X-WAV; rate=8000", null, system))
+    }
+
+    @Test
+    fun extensionFor_usesTheSystemMappingForOtherTypes() {
+        val system = mapOf("audio/x-matroska" to "mka")
+        assertEquals("mka", FlutterRingtonePlugin.extensionFor("audio/x-matroska", null) { system[it] })
+    }
+
+    @Test
+    fun extensionFor_fallsBackToMp3() {
+        assertEquals("mp3", FlutterRingtonePlugin.extensionFor("audio/unknown", "file.bin") { null })
+        assertEquals("mp3", FlutterRingtonePlugin.extensionFor(null, null) { null })
+        assertEquals("mp3", FlutterRingtonePlugin.extensionFor("audio/x-thing", null) { "../x" })
+        assertEquals("mp3", FlutterRingtonePlugin.extensionFor("audio/x-thing", null) { error("boom") })
     }
 
     @Test

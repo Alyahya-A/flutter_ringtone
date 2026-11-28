@@ -1,6 +1,7 @@
 ## Unreleased
 
 * `getRingtones` sends the full 64-bit MediaStore id instead of truncating it to 32 bits.
+* `copyToStorage` keeps the source file's extension, and uses Android's `MimeTypeMap` for less common formats. Before, a sound whose type was not found was named `.mp3`.
 
 ## 1.0.1
 
