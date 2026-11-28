@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// A sound with its uri and title: what the user picked with
 /// [FlutterRingtone.pick], or the device default from
 /// [FlutterRingtone.getDefault].
@@ -173,6 +175,8 @@ class RingtonePreviewOptions {
     this.volume = 1.0,
     this.usage = RingtonePreviewUsage.alarm,
     this.loop = false,
+    this.vibrate = false,
+    this.vibrationPattern,
   });
 
   /// From 0.0 to 1.0, relative to the device volume of [usage].
@@ -184,13 +188,30 @@ class RingtonePreviewOptions {
   /// Play again from the start until the preview is stopped.
   final bool loop;
 
+  /// Vibrate while the preview plays. Needs the `VIBRATE` permission in the
+  /// app's manifest; without it, this is ignored.
+  final bool vibrate;
+
+  /// The vibration when [vibrate] is set: wait, vibrate, wait, vibrate, ...
+  /// repeated while the preview plays. `null` uses
+  /// [defaultVibrationPattern].
+  final List<Duration>? vibrationPattern;
+
+  /// Wait 0 ms, vibrate 800 ms, wait 800 ms, then again.
+  static const List<Duration> defaultVibrationPattern = [
+    Duration.zero,
+    Duration(milliseconds: 800),
+    Duration(milliseconds: 800),
+  ];
+
   /// Whether only the options of the first version are used ([volume] and
   /// [usage]), so [FlutterRingtonePlatform.playPreview] can play it.
-  bool get usesOnlyBasicOptions => !loop;
+  bool get usesOnlyBasicOptions => !loop && !vibrate;
 
   @override
-  String toString() =>
-      'RingtonePreviewOptions(volume: $volume, usage: ${usage.name}, loop: $loop)';
+  String toString() => 'RingtonePreviewOptions(volume: $volume, '
+      'usage: ${usage.name}, loop: $loop, vibrate: $vibrate, '
+      'vibrationPattern: $vibrationPattern)';
 
   @override
   bool operator ==(Object other) =>
@@ -199,10 +220,18 @@ class RingtonePreviewOptions {
           runtimeType == other.runtimeType &&
           volume == other.volume &&
           usage == other.usage &&
-          loop == other.loop;
+          loop == other.loop &&
+          vibrate == other.vibrate &&
+          listEquals(vibrationPattern, other.vibrationPattern);
 
   @override
-  int get hashCode => Object.hash(volume, usage, loop);
+  int get hashCode => Object.hash(
+        volume,
+        usage,
+        loop,
+        vibrate,
+        vibrationPattern == null ? null : Object.hashAll(vibrationPattern!),
+      );
 }
 
 /// Audio usage a preview plays with, so it follows the matching volume slider.

@@ -1,9 +1,11 @@
 package dev.alyahya.flutter_ringtone
 
+import android.Manifest
 import android.app.Activity
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
@@ -11,7 +13,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -398,6 +404,10 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             volume = previewVolume(call.argument<Double>("volume")),
             usage = usageFor(call.argument<String>("usage")),
             loop = call.argument<Boolean>("loop") ?: false,
+            vibration = previewVibration(
+                call.argument<Boolean>("vibrate") ?: false,
+                call.argument<List<Number>>("vibrationPattern"),
+            ),
         )
 
         // Preview is best-effort: the future completes once the sound plays,
@@ -603,6 +613,22 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         internal fun previewPositionMs(position: Number?): Int =
             (position?.toLong() ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
+        /** Wait 0 ms, vibrate 800 ms, wait 800 ms, then again. */
+        internal val DEFAULT_VIBRATION = listOf(0L, 800L, 800L)
+
+        /**
+         * The vibration pattern from Dart (milliseconds), or null for none.
+         * No pattern means [DEFAULT_VIBRATION]; negative times count as 0; a
+         * pattern that never vibrates means no vibration.
+         */
+        internal fun previewVibration(vibrate: Boolean, pattern: List<Number>?): List<Long>? {
+            if (!vibrate) return null
+            if (pattern.isNullOrEmpty()) return DEFAULT_VIBRATION
+            val timings = pattern.map { it.toLong().coerceAtLeast(0L) }
+            val vibrates = timings.filterIndexed { i, _ -> i % 2 == 1 }.any { it > 0 }
+            return if (vibrates) timings else null
+        }
+
         /** The preview volume from Dart, kept between 0 and 1 (1 when missing). */
         internal fun previewVolume(volume: Double?): Float {
             val value = volume?.toFloat() ?: return 1f
@@ -663,13 +689,16 @@ internal class PreviewPlayer(
 ) {
     /**
      * What to play: [volume] from 0 to 1, [usage] an AudioAttributes usage,
-     * [loop] to play again from the start until stopped.
+     * [loop] to play again from the start until stopped, and [vibration]
+     * (null for none): a repeating pattern of wait and vibrate times in
+     * milliseconds, like Vibrator.vibrate(long[], int).
      */
     internal data class Request(
         val uri: String,
         val volume: Float,
         val usage: Int,
         val loop: Boolean = false,
+        val vibration: List<Long>? = null,
     )
 
     /** The state names sent to Dart, matching RingtonePreviewState. */
@@ -689,6 +718,14 @@ internal class PreviewPlayer(
 
         /** Runs on the executor. The system Ringtone for [request], or null. */
         fun systemSound(request: Request): SystemSound?
+
+        /** Whether the app may vibrate (it declares the VIBRATE permission). */
+        fun canVibrate(): Boolean
+
+        /** Starts [pattern], repeating until [cancelVibration]. */
+        fun vibrate(pattern: List<Long>, usage: Int)
+
+        fun cancelVibration()
     }
 
     /** A sound played by the system Ringtone. */
@@ -704,6 +741,7 @@ internal class PreviewPlayer(
         var triedSystem = false
         var started = false
         var paused = false
+        var vibrating = false
 
         // A seek asked for while the sound was still opening.
         var pendingSeek: Int? = null
@@ -789,6 +827,7 @@ internal class PreviewPlayer(
             return
         }
         s.paused = true
+        stopVibration(s)
         onEvent(State.PAUSED, s.request.uri)
         reportPosition()
     }
@@ -922,6 +961,7 @@ internal class PreviewPlayer(
     // Playing now: first start, or resumed after a pause.
     private fun started(s: Session) {
         s.started = true
+        startVibration(s)
         onEvent(State.STARTED, s.request.uri)
         s.reply()
         reportPosition()
@@ -974,8 +1014,29 @@ internal class PreviewPlayer(
         }
     }
 
+    // Without the VIBRATE permission in the app's manifest, vibration is
+    // silently left out: the plugin itself does not declare it.
+    private fun startVibration(s: Session) {
+        val pattern = s.request.vibration ?: return
+        if (s.vibrating) return
+        try {
+            if (!backend.canVibrate()) return
+            backend.vibrate(pattern, s.request.usage)
+            s.vibrating = true
+        } catch (e: Exception) {
+            // Best-effort, like the preview itself.
+        }
+    }
+
+    private fun stopVibration(s: Session) {
+        if (!s.vibrating) return
+        s.vibrating = false
+        runCatching { backend.cancelVibration() }
+    }
+
     // Ends a session. [state] is reported only if the sound had started.
     private fun end(s: Session, state: String) {
+        stopVibration(s)
         s.player?.let { release(it) }
         s.player = null
         s.system?.let { runCatching { it.stop() } }
@@ -1099,6 +1160,37 @@ internal class AndroidPreviewBackend(
             override val isPlaying: Boolean
                 get() = ringtone.isPlaying
         }
+    }
+
+    override fun canVibrate(): Boolean =
+        context.checkPermission(Manifest.permission.VIBRATE, Process.myPid(), Process.myUid()) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun vibrator(): Vibrator? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+
+    // The usage lets the vibration follow the same settings as the sound
+    // (for example alarm vibration).
+    override fun vibrate(pattern: List<Long>, usage: Int) {
+        val vibrator = vibrator() ?: return
+        if (!vibrator.hasVibrator()) return
+        val timings = pattern.toLongArray()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(VibrationEffect.createWaveform(timings, 0), audioAttributes(usage))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(timings, 0, audioAttributes(usage))
+        }
+    }
+
+    override fun cancelVibration() {
+        vibrator()?.cancel()
     }
 
     // Plays the preview on the same stream the real sound will use.

@@ -486,6 +486,44 @@ void main() {
     expect(File(path!).lengthSync(), greaterThan(0));
     File(path).deleteSync();
   });
+
+  // The example app declares VIBRATE. The vibration itself cannot be checked
+  // here: the preview must play, stop and complete as usual.
+  testWidgets('a vibrating preview plays, pauses and stops as usual',
+      (WidgetTester tester) async {
+    final uri = (await FlutterRingtone.getRingtones()).first.uri;
+    final events = <RingtonePreviewEvent>[];
+    final sub = FlutterRingtone.previewEvents.listen(events.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    await FlutterRingtone.playPreview(uri, volume: 0.1, vibrate: true)
+        .timeout(_previewTimeout);
+    await FlutterRingtone.pausePreview();
+    await FlutterRingtone.resumePreview();
+    await FlutterRingtone.stopPreview();
+    await FlutterRingtone.playPreview(
+      'asset:///assets/sounds/beep.wav',
+      volume: 0.1,
+      vibrate: true,
+      vibrationPattern: const [
+        Duration.zero,
+        Duration(milliseconds: 100),
+        Duration(milliseconds: 100),
+      ],
+    ).timeout(_previewTimeout);
+    await _waitFor(
+      () => events.any((e) => e.state == RingtonePreviewState.completed),
+    );
+    expect(events.map((e) => e.state), [
+      RingtonePreviewState.started,
+      RingtonePreviewState.paused,
+      RingtonePreviewState.started,
+      RingtonePreviewState.stopped,
+      RingtonePreviewState.started,
+      RingtonePreviewState.completed,
+    ]);
+    await sub.cancel();
+  });
 }
 
 // A preview future must always complete; a hang fails the test instead.

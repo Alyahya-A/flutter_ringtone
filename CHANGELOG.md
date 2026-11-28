@@ -3,6 +3,7 @@
 * Previews play with `MediaPlayer` instead of `Ringtone`, which the next playback features build on. Sounds the app cannot open itself still play through the system `Ringtone`.
 * `playPreview` applies `volume` on Android 8.1 and older too (#16). Before, it was ignored below Android 9.
 * `playPreview` completes once the sound starts playing, or when it cannot be played.
+* New: `vibrate` and `vibrationPattern` on `playPreview`: optional vibration while a preview plays (#18). The plugin still declares no permission: apps that want it add `VIBRATE` to their own manifest, and without it `vibrate` is ignored.
 * New: `FlutterRingtone.getDefault(RingtoneType)`, the device's current default ringtone, alarm or notification sound (uri and title). No permission needed (#12).
 * `playPreview` plays app assets (`asset:///<key>`) and files, such as the result of `copyToStorage` (#17).
 * New: `pausePreview`, `resumePreview` and `seekPreview`, a `paused` preview state, and `previewPositions`, a stream of positions for progress bars (#15).

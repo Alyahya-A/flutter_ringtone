@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 import org.mockito.Mockito
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 /*
@@ -53,6 +54,14 @@ internal class FlutterRingtonePluginTest {
             result
         )
         Mockito.verify(result, Mockito.never()).success(null)
+    }
+
+    @Test
+    fun manifest_declaresNoPermissions() {
+        // Vibration is opt-in: apps that want it declare VIBRATE themselves.
+        // Gradle runs unit tests from the module folder.
+        val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
+        assertFalse(manifest.contains("uses-permission"), manifest)
     }
 
     @Test

@@ -25,7 +25,7 @@ What is planned for `flutter_ringtone`, grouped into milestones. Milestones are 
 | Pause, resume and seek | M3 (next release) | ✅ | 🔜 M7 |
 | Volume on Android 8.1 and older | M3 (next release) | ✅ | n/a |
 | Play app assets and files | M3 (next release) | ✅ | 🔜 M7 |
-| Vibration with the preview (opt-in) | 🔜 M3 | 🔜 | 🔜 M7 (fixed pattern only) |
+| Vibration with the preview (opt-in) | M3 (next release) | ✅ | 🔜 M7 (fixed pattern only) |
 | Sound details (duration, type, size) | 🔜 M4 | 🔜 | 🔜 M7 |
 | Manage copied files (list, delete, clear) | 🔜 M4 | 🔜 | 🔜 M7 |
 | Copy to a chosen folder / export via "Save as" | 🔜 M4 | 🔜 | 🔜 M7 |
@@ -67,7 +67,7 @@ What is planned for `flutter_ringtone`, grouped into milestones. Milestones are 
 - [x] 🐞 Keep the real file extension of copied sounds: the source file's own extension first, Android's `MimeTypeMap` for less common formats.
 - [ ] 🐞 Check and document how picks of not-yet-downloaded sounds (e.g. Pixel sound packs on Android 16) behave with `copyToStorage`. The failure path (`copy_failed`, no partial file) is tested on emulators and documented; a check on a real Pixel is still open.
 
-## Milestone 3: playback engine
+## Milestone 3: playback engine (done, ships in 1.1.0)
 
 Previews move from Android's `Ringtone` class to `MediaPlayer`, which unlocks the items below.
 
@@ -77,7 +77,7 @@ Previews move from Android's `Ringtone` class to `MediaPlayer`, which unlocks th
 - [x] ✨ Pause, resume and seek (`pausePreview`, `resumePreview`, `seekPreview`), plus the `previewPositions` stream for progress bars.
 - [x] ✨ Volume control on Android 8.1 and older (previews now play with `MediaPlayer`).
 - [x] ✨ Play app assets (`asset:///…`) and files (e.g. the result of `copyToStorage`) with the same preview API.
-- [ ] ✨ Optional vibration with the preview (pattern support). Opt-in, because it adds the `VIBRATE` permission to the app's manifest.
+- [x] ✨ Optional vibration with the preview (`vibrate`, `vibrationPattern`). Opt-in: the app adds the `VIBRATE` permission to its own manifest; the plugin declares none.
 
 ## Milestone 4: files and sound details
 

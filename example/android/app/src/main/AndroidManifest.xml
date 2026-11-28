@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Lets playPreview(vibrate: true) vibrate. The plugin does not declare it. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <application
         android:label="flutter_ringtone_example"
         android:name="${applicationName}"

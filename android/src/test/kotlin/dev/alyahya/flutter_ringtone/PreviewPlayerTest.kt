@@ -10,6 +10,7 @@ import java.util.concurrent.Executor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /*
@@ -41,6 +42,14 @@ internal class PreviewPlayerTest {
         }
 
         override fun systemSound(request: PreviewPlayer.Request): PreviewPlayer.SystemSound? = system
+
+        var mayVibrate = true
+        val vibrations = mutableListOf<List<Long>>()
+        var cancels = 0
+
+        override fun canVibrate() = mayVibrate
+        override fun vibrate(pattern: List<Long>, usage: Int) { vibrations.add(pattern) }
+        override fun cancelVibration() { cancels++ }
     }
 
     private val backend = FakeBackend()
@@ -79,15 +88,22 @@ internal class PreviewPlayerTest {
         due.forEach { it.run() }
     }
 
-    private fun startedPlayer(uri: String = "content://media/1"): MediaPlayer {
-        play(request(uri))
+    private fun startedPlayer(uri: String = "content://media/1"): MediaPlayer =
+        startedPlayerWith(request(uri))
+
+    private fun startedPlayerWith(request: PreviewPlayer.Request): MediaPlayer {
+        play(request)
         val mp = backend.players.last()
         preparedListener(mp).onPrepared(mp)
         return mp
     }
 
-    private fun request(uri: String = "content://media/1", volume: Float = 1f, loop: Boolean = false) =
-        PreviewPlayer.Request(uri, volume, AudioAttributes.USAGE_ALARM, loop)
+    private fun request(
+        uri: String = "content://media/1",
+        volume: Float = 1f,
+        loop: Boolean = false,
+        vibration: List<Long>? = null,
+    ) = PreviewPlayer.Request(uri, volume, AudioAttributes.USAGE_ALARM, loop, vibration)
 
     private fun play(request: PreviewPlayer.Request = request()) = player.play(request) { replies++ }
 
@@ -455,6 +471,69 @@ internal class PreviewPlayerTest {
         assertEquals(0, FlutterRingtonePlugin.previewPositionMs(-5))
         assertEquals(1500, FlutterRingtonePlugin.previewPositionMs(1500))
         assertEquals(Int.MAX_VALUE, FlutterRingtonePlugin.previewPositionMs(10_000_000_000L))
+    }
+
+    @Test
+    fun vibration_startsWithTheSoundAndStopsWithIt() {
+        val pattern = listOf(0L, 300L, 200L)
+        play(request(vibration = pattern))
+        assertTrue(backend.vibrations.isEmpty())
+        val mp = backend.players.single()
+        preparedListener(mp).onPrepared(mp)
+        assertEquals(listOf(pattern), backend.vibrations)
+        player.stop()
+        assertEquals(1, backend.cancels)
+    }
+
+    @Test
+    fun vibration_followsPauseAndResume() {
+        play(request(vibration = FlutterRingtonePlugin.DEFAULT_VIBRATION))
+        val mp = backend.players.single()
+        preparedListener(mp).onPrepared(mp)
+        player.pause()
+        assertEquals(1, backend.cancels)
+        player.resume()
+        assertEquals(2, backend.vibrations.size)
+        completionListener(mp).onCompletion(mp)
+        assertEquals(2, backend.cancels)
+    }
+
+    @Test
+    fun vibration_isLeftOutWithoutThePermission() {
+        backend.mayVibrate = false
+        startedPlayerWith(request(vibration = FlutterRingtonePlugin.DEFAULT_VIBRATION))
+        assertTrue(backend.vibrations.isEmpty())
+        assertEquals(listOf("started"), events.map { it.first })
+        player.stop()
+        assertEquals(0, backend.cancels)
+    }
+
+    @Test
+    fun vibration_isOffByDefault() {
+        startedPlayer()
+        player.stop()
+        assertTrue(backend.vibrations.isEmpty())
+        assertEquals(0, backend.cancels)
+    }
+
+    @Test
+    fun vibration_worksWithTheSystemRingtone() {
+        backend.sourceError = SecurityException("no access")
+        play(request(vibration = FlutterRingtonePlugin.DEFAULT_VIBRATION))
+        assertEquals(1, backend.vibrations.size)
+        player.stop()
+        assertEquals(1, backend.cancels)
+    }
+
+    @Test
+    fun previewVibration_readsTheDartArguments() {
+        assertNull(FlutterRingtonePlugin.previewVibration(false, listOf(0, 100)))
+        assertEquals(FlutterRingtonePlugin.DEFAULT_VIBRATION, FlutterRingtonePlugin.previewVibration(true, null))
+        assertEquals(FlutterRingtonePlugin.DEFAULT_VIBRATION, FlutterRingtonePlugin.previewVibration(true, emptyList()))
+        assertEquals(listOf(0L, 100L, 50L), FlutterRingtonePlugin.previewVibration(true, listOf(-5, 100, 50L)))
+        // A pattern that never vibrates is no vibration.
+        assertNull(FlutterRingtonePlugin.previewVibration(true, listOf(500, 0, 500)))
+        assertNull(FlutterRingtonePlugin.previewVibration(true, listOf(500)))
     }
 
     @Test

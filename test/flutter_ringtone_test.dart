@@ -176,6 +176,45 @@ void main() {
     expect(mock.lastUsage, isNull);
   });
 
+  test('playPreview with vibrate passes the options to the platform',
+      () async {
+    final mock = MockFlutterRingtonePlatform();
+    FlutterRingtonePlatform.instance = mock;
+
+    await FlutterRingtone.playPreview(
+      'content://test',
+      vibrate: true,
+      vibrationPattern: const [Duration.zero, Duration(milliseconds: 100)],
+    );
+    expect(
+      mock.lastOptions,
+      const RingtonePreviewOptions(
+        vibrate: true,
+        vibrationPattern: [Duration.zero, Duration(milliseconds: 100)],
+      ),
+    );
+    expect(mock.lastUsage, isNull);
+  });
+
+  test('RingtonePreviewOptions compares patterns by value', () {
+    expect(
+      RingtonePreviewOptions(
+        vibrate: true,
+        vibrationPattern: [const Duration(seconds: 1)],
+      ),
+      RingtonePreviewOptions(
+        vibrate: true,
+        vibrationPattern: [const Duration(seconds: 1)],
+      ),
+    );
+    expect(
+      RingtonePreviewOptions(vibrationPattern: [const Duration(seconds: 1)])
+          .hashCode,
+      RingtonePreviewOptions(vibrationPattern: [const Duration(seconds: 1)])
+          .hashCode,
+    );
+  });
+
   test('playPreview without newer options keeps calling playPreview',
       () async {
     final mock = MockFlutterRingtonePlatform();

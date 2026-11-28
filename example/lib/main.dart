@@ -39,9 +39,10 @@ class _DemoPageState extends State<DemoPage> {
   double _volume = 0.6;
   RingtonePreviewUsage _usage = RingtonePreviewUsage.alarm;
   bool _loop = false;
+  bool _vibrate = false;
 
   Future<void> _preview(String uri) =>
-      FlutterRingtone.playPreview(uri, volume: _volume, usage: _usage, loop: _loop);
+      FlutterRingtone.playPreview(uri, volume: _volume, usage: _usage, loop: _loop, vibrate: _vibrate);
 
   StreamSubscription<RingtonePreviewEvent>? _previewSub;
   StreamSubscription<RingtonePreviewPosition>? _positionSub;
@@ -166,8 +167,8 @@ class _DemoPageState extends State<DemoPage> {
             title: 'playPreview with an asset',
             hint:
                 'playPreview also takes asset:///<key> (an asset from pubspec.yaml) '
-                'and file paths, like the copy above. Uses the volume, stream and '
-                'loop of the next block.',
+                'and file paths, like the copy above. Uses the settings of the '
+                'next block.',
             child: Row(
               children: [
                 Expanded(
@@ -190,7 +191,7 @@ class _DemoPageState extends State<DemoPage> {
           _ApiBlock(
             title: 'playPreview / stopPreview',
             hint:
-                'Plays the sound at a URI with the volume, stream and loop below '
+                'Plays the sound at a URI with the volume, stream, loop and vibrate below '
                 '(rows in the getRingtones list use them too). Stop when '
                 'leaving the screen (dispose calls stopPreview here).',
             footer: [
@@ -230,6 +231,14 @@ class _DemoPageState extends State<DemoPage> {
                   subtitle: const Text('Play again until stopPreview'),
                   value: _loop,
                   onChanged: (v) => setState(() => _loop = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text('vibrate'),
+                  subtitle: const Text('Default pattern; this app declares VIBRATE'),
+                  value: _vibrate,
+                  onChanged: (v) => setState(() => _vibrate = v),
                 ),
                 const SizedBox(height: 8),
                 Row(
