@@ -189,6 +189,7 @@ static Future<void> playPreview(
   String uri, {
   double volume = 1.0,
   RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
+  bool loop = false,
 })
 static Future<void> stopPreview()
 ```
@@ -197,6 +198,7 @@ static Future<void> stopPreview()
 | --- | --- |
 | **`playPreview`** | Stops any previous preview, then plays the ringtone for `uri` with the audio **`usage`** (default **alarm**, so it follows the alarm volume slider). The future completes once the sound starts, or when it cannot be played. |
 | **`volume`** | From `0.0` to `1.0`, relative to the device volume of the `usage` stream. Works on every Android version (`MediaPlayer.setVolume`). A sound the app cannot open itself (for example a custom ringtone in shared storage) is played by the system `Ringtone` instead, where `volume` needs Android 9 (API 28) or newer. |
+| **`loop`** | When `true`, the sound plays again from the start until `stopPreview` or a new preview ends it, and never reports `completed`. Handy for alarm-style previews. Default `false`. |
 | **`stopPreview`** | Stops the current preview. The Android plugin also stops playback when the activity is detached. |
 | **Other platforms** | No-ops. |
 
@@ -219,7 +221,7 @@ static Future<bool> isPreviewPlaying()
 | --- | --- |
 | `started` | The sound starts playing. |
 | `stopped` | `stopPreview`, a new `playPreview` or a playback error ends the preview early. A new preview reports `stopped` for the old one before its own `started`. |
-| `completed` | The sound played to the end. |
+| `completed` | The sound played to the end (never sent for a looping preview). |
 
 A preview that cannot be played at all sends no event.
 
@@ -293,6 +295,10 @@ Sent by [`previewEvents`](#flutterringtonepreviewevents--flutterringtoneisprevie
 
 `started`, `stopped` or `completed`; see [`previewEvents`](#flutterringtonepreviewevents--flutterringtoneispreviewplaying).
 
+### `RingtonePreviewOptions`
+
+The options of a preview (`volume`, `usage`, `loop`), passed to `FlutterRingtonePlatform.playPreviewWithOptions`. Apps use the named arguments of [`playPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview) instead; this class matters only for custom platform implementations.
+
 ### `RingtonePreviewUsage`
 
 Used by [`playPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview): `alarm` (default), `ringtone`, `notification` or `media`: the volume slider the preview follows.
@@ -346,6 +352,8 @@ void main() {
 }
 ```
 
+`FlutterRingtone.playPreview` calls the platform's `playPreview` when only `volume` and `usage` are set, and `playPreviewWithOptions` (with a `RingtonePreviewOptions`) when a newer option such as `loop` is used. Override both in a fake that checks previews.
+
 The default implementation is `MethodChannelFlutterRingtone` (`lib/src/flutter_ringtone_method_channel.dart`). See `test/flutter_ringtone_method_channel_test.dart` in this repo.
 
 ---
@@ -354,7 +362,7 @@ The default implementation is `MethodChannelFlutterRingtone` (`lib/src/flutter_r
 
 - **Picker:** `Intent(RingtoneManager.ACTION_RINGTONE_PICKER)` with extras derived from [`RingtonePickerOptions`](#ringtonepickeroptions).
 - **Copy:** `ContentResolver.openInputStream(uri)` → `filesDir/ringtones/`.
-- **Preview:** `MediaPlayer` with `AudioAttributes` for the `usage`. The sound is opened on a background thread. Sounds the app cannot open itself fall back to the system `Ringtone`. The preview stops when the activity is detached. State changes go to Dart through the event channel `flutter_ringtone/preview_events`; for the system `Ringtone` fallback, which has no completion callback, the plugin checks `Ringtone.isPlaying` every 250 ms.
+- **Preview:** `MediaPlayer` with `AudioAttributes` for the `usage`. The sound is opened on a background thread. Sounds the app cannot open itself fall back to the system `Ringtone`. The preview stops when the activity is detached. State changes go to Dart through the event channel `flutter_ringtone/preview_events`; for the system `Ringtone` fallback, which has no completion callback, the plugin checks `Ringtone.isPlaying` every 250 ms. Looping uses `MediaPlayer.setLooping`; the fallback restarts the sound when it ends.
 - **List:** `RingtoneManager` cursor.
 - **Permissions:** Standard picker and reading system ringtones do not require extra manifest permissions for the flows above. If you use URIs or paths in ways that need storage permissions on older devices, that is **your app’s** policy, not this plugin’s default.
 

@@ -39,10 +39,24 @@ class MinimalRingtonePlatform extends FlutterRingtonePlatform {
       [];
 }
 
+class RecordingMinimalPlatform extends MinimalRingtonePlatform {
+  final played = <String>[];
+
+  @override
+  Future<void> playPreview(
+    String uri, {
+    double volume = 1.0,
+    RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
+  }) async {
+    played.add('$uri $volume ${usage.name}');
+  }
+}
+
 class MockFlutterRingtonePlatform
     with MockPlatformInterfaceMixin
     implements FlutterRingtonePlatform {
   RingtonePreviewUsage? lastUsage;
+  RingtonePreviewOptions? lastOptions;
 
   @override
   Future<RingtoneResult?> pick({
@@ -66,6 +80,14 @@ class MockFlutterRingtonePlatform
     RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
   }) async {
     lastUsage = usage;
+  }
+
+  @override
+  Future<void> playPreviewWithOptions(
+    String uri, {
+    RingtonePreviewOptions options = const RingtonePreviewOptions(),
+  }) async {
+    lastOptions = options;
   }
 
   @override
@@ -115,6 +137,45 @@ void main() {
 
     await FlutterRingtone.playPreview('content://test');
     expect(mock.lastUsage, RingtonePreviewUsage.alarm);
+  });
+
+  test('playPreview with loop passes the options to the platform', () async {
+    final mock = MockFlutterRingtonePlatform();
+    FlutterRingtonePlatform.instance = mock;
+
+    await FlutterRingtone.playPreview('content://test', volume: 0.3, loop: true);
+    expect(
+      mock.lastOptions,
+      const RingtonePreviewOptions(volume: 0.3, loop: true),
+    );
+    expect(mock.lastUsage, isNull);
+  });
+
+  test('playPreview without newer options keeps calling playPreview',
+      () async {
+    final mock = MockFlutterRingtonePlatform();
+    FlutterRingtonePlatform.instance = mock;
+
+    await FlutterRingtone.playPreview(
+      'content://test',
+      usage: RingtonePreviewUsage.media,
+    );
+    expect(mock.lastUsage, RingtonePreviewUsage.media);
+    expect(mock.lastOptions, isNull);
+  });
+
+  test('playPreviewWithOptions falls back to playPreview by default',
+      () async {
+    final platform = RecordingMinimalPlatform();
+    await platform.playPreviewWithOptions(
+      'content://test',
+      options: const RingtonePreviewOptions(
+        volume: 0.2,
+        usage: RingtonePreviewUsage.ringtone,
+        loop: true,
+      ),
+    );
+    expect(platform.played, ['content://test 0.2 ringtone']);
   });
 
   test('preview state delegates to platform', () async {

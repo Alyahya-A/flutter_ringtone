@@ -3,6 +3,8 @@
 * Previews play with `MediaPlayer` instead of `Ringtone`, which the next playback features build on. Sounds the app cannot open itself still play through the system `Ringtone`.
 * `playPreview` applies `volume` on Android 8.1 and older too (#16). Before, it was ignored below Android 9.
 * `playPreview` completes once the sound starts playing, or when it cannot be played.
+* New: `loop` parameter on `playPreview`, to play a preview again until it is stopped (#14).
+* New: `FlutterRingtonePlatform.playPreviewWithOptions` and `RingtonePreviewOptions`, for previews with the newer options. It calls `playPreview` by default, so existing platform implementations and test fakes keep working.
 * New: `FlutterRingtone.previewEvents`, a broadcast stream of preview state changes (`started`, `stopped`, `completed`), and `FlutterRingtone.isPreviewPlaying()` (#13).
 
 ## 1.0.2

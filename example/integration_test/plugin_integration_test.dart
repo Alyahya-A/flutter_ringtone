@@ -222,6 +222,45 @@ void main() {
     expect(await FlutterRingtone.isPreviewPlaying(), isFalse);
     await sub.cancel();
   });
+
+  // Plays a notification sound once to measure it, then with loop: it must
+  // still play well after its own length, and never report completed.
+  testWidgets('a looping preview keeps playing until stopped',
+      (WidgetTester tester) async {
+    final sounds = await FlutterRingtone.getRingtones(
+      alarms: false,
+      ringtones: false,
+      notifications: true,
+    );
+    final uri = sounds.first.uri;
+    final events = <RingtonePreviewEvent>[];
+    final sub = FlutterRingtone.previewEvents.listen(events.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    final once = Stopwatch()..start();
+    await FlutterRingtone.playPreview(uri, volume: 0.1)
+        .timeout(_previewTimeout);
+    await _waitFor(
+      () => events.any((e) => e.state == RingtonePreviewState.completed),
+      timeout: const Duration(seconds: 40),
+    );
+    final length = once.elapsed;
+    events.clear();
+
+    await FlutterRingtone.playPreview(uri, volume: 0.1, loop: true)
+        .timeout(_previewTimeout);
+    await Future<void>.delayed(length * 2 + const Duration(seconds: 2));
+    expect(await FlutterRingtone.isPreviewPlaying(), isTrue);
+    expect(
+      events.map((e) => e.state),
+      [RingtonePreviewState.started],
+    );
+
+    await FlutterRingtone.stopPreview();
+    await _waitFor(() => events.length >= 2);
+    expect(events.last.state, RingtonePreviewState.stopped);
+    await sub.cancel();
+  });
 }
 
 // A preview future must always complete; a hang fails the test instead.

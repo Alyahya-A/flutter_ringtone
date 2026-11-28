@@ -35,9 +35,10 @@ class _DemoPageState extends State<DemoPage> {
   bool _listNotifications = false;
   double _volume = 0.6;
   RingtonePreviewUsage _usage = RingtonePreviewUsage.alarm;
+  bool _loop = false;
 
   Future<void> _preview(String uri) =>
-      FlutterRingtone.playPreview(uri, volume: _volume, usage: _usage);
+      FlutterRingtone.playPreview(uri, volume: _volume, usage: _usage, loop: _loop);
 
   StreamSubscription<RingtonePreviewEvent>? _previewSub;
   RingtonePreviewEvent? _lastEvent;
@@ -133,7 +134,7 @@ class _DemoPageState extends State<DemoPage> {
           _ApiBlock(
             title: 'playPreview / stopPreview',
             hint:
-                'Plays the sound at a URI with the volume and stream below '
+                'Plays the sound at a URI with the volume, stream and loop below '
                 '(rows in the getRingtones list use them too). Stop when '
                 'leaving the screen (dispose calls stopPreview here).',
             footer: [
@@ -165,6 +166,14 @@ class _DemoPageState extends State<DemoPage> {
                         onSelected: (_) => setState(() => _usage = u),
                       ),
                   ],
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text('loop'),
+                  subtitle: const Text('Play again until stopPreview'),
+                  value: _loop,
+                  onChanged: (v) => setState(() => _loop = v),
                 ),
                 const SizedBox(height: 8),
                 Row(

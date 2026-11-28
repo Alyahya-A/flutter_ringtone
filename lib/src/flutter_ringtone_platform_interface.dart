@@ -71,6 +71,20 @@ abstract class FlutterRingtonePlatform extends PlatformInterface {
     RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
   });
 
+  /// Plays a preview of the sound at [uri] with [options], stopping any
+  /// preview already playing.
+  ///
+  /// `FlutterRingtone.playPreview` calls this only when a newer option is
+  /// used (for example [RingtonePreviewOptions.loop]), and [playPreview]
+  /// otherwise. The default implementation calls [playPreview] and ignores
+  /// the newer options, so implementations written for 1.0 keep working.
+  Future<void> playPreviewWithOptions(
+    String uri, {
+    RingtonePreviewOptions options = const RingtonePreviewOptions(),
+  }) {
+    return playPreview(uri, volume: options.volume, usage: options.usage);
+  }
+
   /// Stops the preview started by [playPreview], if one is playing.
   Future<void> stopPreview();
 

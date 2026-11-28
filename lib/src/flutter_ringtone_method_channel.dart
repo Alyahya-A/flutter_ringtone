@@ -72,14 +72,26 @@ class MethodChannelFlutterRingtone extends FlutterRingtonePlatform {
     String uri, {
     double volume = 1.0,
     RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
+  }) {
+    return playPreviewWithOptions(
+      uri,
+      options: RingtonePreviewOptions(volume: volume, usage: usage),
+    );
+  }
+
+  @override
+  Future<void> playPreviewWithOptions(
+    String uri, {
+    RingtonePreviewOptions options = const RingtonePreviewOptions(),
   }) async {
     try {
       await _channel.invokeMethod<void>(
         'playPreview',
         <String, dynamic>{
           'uri': uri,
-          'volume': volume,
-          'usage': usage.name,
+          'volume': options.volume,
+          'usage': options.usage.name,
+          'loop': options.loop,
         },
       );
     } catch (_) {
