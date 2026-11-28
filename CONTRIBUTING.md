@@ -27,7 +27,7 @@ A check on every pull request rejects branch names that do not follow this patte
 ## Pull requests
 
 1. Branch from `main` using the naming above.
-2. Keep commits short and to the point, e.g. `fix: copy default sound on Android 16`.
+2. Keep the commit subject to one short line, e.g. `fix: copy default sound on Android 16`. A commit body or PR description, if needed, is 1 to 4 short lines.
 3. Make sure these pass locally:
    ```bash
    flutter analyze
