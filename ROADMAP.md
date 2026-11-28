@@ -54,13 +54,13 @@ What is planned for `flutter_ringtone`, grouped into milestones. Milestones are 
 ## Milestone 1: maintenance
 
 - [ ] 🔧 Move the Android build to Flutter's **built-in Kotlin** setup (pub.dev flags the current Kotlin plugin setup as legacy; it may affect scoring later).
+- [ ] 🔧 CI on every push and pull request: `flutter analyze`, Dart tests, Kotlin unit tests.
 - [ ] 📚 Add doc comments to `FlutterRingtonePlatform` and its methods.
 - [ ] 📚 Publish the README screenshot row and refreshed badges to pub.dev.
 - [ ] 🔧 First release through the GitHub Actions workflow, to prove the automated pipeline.
 
 ## Milestone 2: reliability
 
-- [ ] 🔧 CI on every push and pull request: `flutter analyze`, Dart tests, Kotlin unit tests.
 - [ ] 🔧 Integration tests on Android emulators in CI across old and new API levels (21, 26, 28, 33, 36). Only Android 16 has been tested on a device so far.
 - [ ] 🐞 Make `copyToStorage` and `getRingtones` work without an attached activity (use the application context), so they also work from background isolates.
 - [ ] 🐞 Send ringtone `id` as a 64-bit value instead of truncating it to 32 bits.
