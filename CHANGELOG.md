@@ -1,3 +1,7 @@
+## Unreleased
+
+* `getRingtones` sends the full 64-bit MediaStore id instead of truncating it to 32 bits.
+
 ## 1.0.1
 
 * Moves the Android build to built-in Kotlin, so the plugin builds in apps on AGP 9 (Flutter 3.50 and newer).

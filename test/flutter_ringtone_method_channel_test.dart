@@ -165,5 +165,14 @@ void main() {
         RingtoneItem(id: 1, uri: 'content://a', title: 'A'),
       ]);
     });
+
+    test('keeps ids larger than 32 bits', () async {
+      const id = 5000000000;
+      respond = (_) => <Object?>[
+            <String, Object>{'id': id, 'uri': 'content://a', 'title': 'A'},
+          ];
+      final items = await platform.getRingtones();
+      expect(items.single.id, id);
+    });
   });
 }
