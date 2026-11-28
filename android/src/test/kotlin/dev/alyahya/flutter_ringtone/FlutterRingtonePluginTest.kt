@@ -30,6 +30,8 @@ internal class FlutterRingtonePluginTest {
         val binding = Mockito.mock(FlutterPlugin.FlutterPluginBinding::class.java)
         Mockito.`when`(binding.applicationContext).thenReturn(Mockito.mock(Context::class.java))
         Mockito.`when`(binding.binaryMessenger).thenReturn(Mockito.mock(BinaryMessenger::class.java))
+        Mockito.`when`(binding.flutterAssets)
+            .thenReturn(Mockito.mock(FlutterPlugin.FlutterAssets::class.java))
         return FlutterRingtonePlugin().also { it.onAttachedToEngine(binding) }
     }
 

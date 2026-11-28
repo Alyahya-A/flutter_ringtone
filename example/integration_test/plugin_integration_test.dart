@@ -347,6 +347,109 @@ void main() {
     await FlutterRingtone.stopPreview();
     await sub.cancel();
   });
+
+  // example/assets/sounds/beep.wav is 1.5 seconds long.
+  testWidgets('playPreview plays an app asset to the end',
+      (WidgetTester tester) async {
+    const uri = 'asset:///assets/sounds/beep.wav';
+    final events = <RingtonePreviewEvent>[];
+    final positions = <RingtonePreviewPosition>[];
+    final eventSub = FlutterRingtone.previewEvents.listen(events.add);
+    final positionSub = FlutterRingtone.previewPositions.listen(positions.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    await FlutterRingtone.playPreview(uri, volume: 0.1)
+        .timeout(_previewTimeout);
+    await _waitFor(
+      () => events.any((e) => e.state == RingtonePreviewState.completed),
+    );
+    expect(events.map((e) => e.state), [
+      RingtonePreviewState.started,
+      RingtonePreviewState.completed,
+    ]);
+    expect(events.every((e) => e.uri == uri), isTrue);
+    final duration = positions.first.duration!;
+    expect(duration.inMilliseconds, closeTo(1500, 150));
+    await eventSub.cancel();
+    await positionSub.cancel();
+  });
+
+  // The same sound under a name the build may compress: it is then copied
+  // to the cache folder before playing.
+  testWidgets('playPreview plays an asset the build compressed',
+      (WidgetTester tester) async {
+    const uri = 'asset:///assets/sounds/beep_wav.bin';
+    final events = <RingtonePreviewEvent>[];
+    final sub = FlutterRingtone.previewEvents.listen(events.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    await FlutterRingtone.playPreview(uri, volume: 0.1)
+        .timeout(_previewTimeout);
+    await _waitFor(() => events.isNotEmpty);
+    expect(
+      events.first,
+      const RingtonePreviewEvent(
+        state: RingtonePreviewState.started,
+        uri: uri,
+      ),
+    );
+    await FlutterRingtone.stopPreview();
+    await sub.cancel();
+  });
+
+  // Unlike a missing content uri, a missing asset must not fall back to the
+  // system Ringtone, which would play Android's fallback ring.
+  testWidgets('a missing asset plays nothing', (WidgetTester tester) async {
+    final events = <RingtonePreviewEvent>[];
+    final sub = FlutterRingtone.previewEvents.listen(events.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    await FlutterRingtone.playPreview('asset:///assets/sounds/missing.wav')
+        .timeout(_previewTimeout);
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(events, isEmpty);
+    expect(await FlutterRingtone.isPreviewPlaying(), isFalse);
+    await sub.cancel();
+  });
+
+  testWidgets('playPreview plays the file copyToStorage wrote',
+      (WidgetTester tester) async {
+    final items = await FlutterRingtone.getRingtones();
+    final path = await FlutterRingtone.copyToStorage(
+      items.first.uri,
+      fileName: 'integration_test_preview',
+    );
+    expect(path, isNotNull);
+    final events = <RingtonePreviewEvent>[];
+    final sub = FlutterRingtone.previewEvents.listen(events.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    for (final uri in [path!, Uri.file(path).toString()]) {
+      events.clear();
+      await FlutterRingtone.playPreview(uri, volume: 0.1)
+          .timeout(_previewTimeout);
+      await _waitFor(() => events.isNotEmpty);
+      expect(
+        events.first,
+        RingtonePreviewEvent(state: RingtonePreviewState.started, uri: uri),
+      );
+      await FlutterRingtone.stopPreview();
+    }
+    await sub.cancel();
+    File(path).deleteSync();
+  });
+
+  testWidgets('a missing file plays nothing', (WidgetTester tester) async {
+    final events = <RingtonePreviewEvent>[];
+    final sub = FlutterRingtone.previewEvents.listen(events.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    await FlutterRingtone.playPreview('/data/local/tmp/no_such_sound.ogg')
+        .timeout(_previewTimeout);
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(events, isEmpty);
+    await sub.cancel();
+  });
 }
 
 // A preview future must always complete; a hang fails the test instead.

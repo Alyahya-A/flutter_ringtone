@@ -60,7 +60,7 @@ abstract class FlutterRingtonePlatform extends PlatformInterface {
   });
 
   /// Plays a preview of the sound at [uri], stopping any preview already
-  /// playing.
+  /// playing. [uri] is a content URI, `asset:///<key>` or a file path.
   ///
   /// [volume] goes from 0.0 to 1.0. [usage] picks the audio stream, which
   /// decides which device volume applies. Completes once the sound plays or

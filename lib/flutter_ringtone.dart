@@ -92,6 +92,14 @@ class FlutterRingtone {
 
   /// Plays a preview of the ringtone at the given URI.
   ///
+  /// [uri] can be:
+  /// - a content URI, from [pick] or [getRingtones];
+  /// - `asset:///<key>`, an asset of the app, with the key as in
+  ///   `pubspec.yaml` (for example `asset:///assets/sounds/beep.mp3`, or
+  ///   `asset:///packages/<package>/<key>` for an asset of a package);
+  /// - a file path or `file://` URI, for example the result of
+  ///   [copyToStorage].
+  ///
   /// Android only; a no-op on other platforms.
   ///
   /// **MethodChannel:** `playPreview` | Args: `{uri: String, volume: double, usage: String, loop: bool}` | Returns: nothing
