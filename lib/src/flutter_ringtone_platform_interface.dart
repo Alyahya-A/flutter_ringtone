@@ -88,14 +88,29 @@ abstract class FlutterRingtonePlatform extends PlatformInterface {
   /// Stops the preview started by [playPreview], if one is playing.
   Future<void> stopPreview();
 
+  /// Pauses the playing preview. The default implementation does nothing.
+  Future<void> pausePreview() async {}
+
+  /// Resumes a paused preview. The default implementation does nothing.
+  Future<void> resumePreview() async {}
+
+  /// Moves the preview to [position] from the start. The default
+  /// implementation does nothing.
+  Future<void> seekPreview(Duration position) async {}
+
+  /// Positions of the playing preview, for progress bars. Empty on
+  /// unsupported platforms and in the default implementation.
+  Stream<RingtonePreviewPosition> get previewPositions =>
+      const Stream<RingtonePreviewPosition>.empty();
+
   /// Whether a preview is playing right now.
   ///
   /// Completes with `false` on unsupported platforms. The default
   /// implementation always returns `false`.
   Future<bool> isPreviewPlaying() async => false;
 
-  /// A broadcast stream of preview state changes: started, stopped and
-  /// completed, each with the uri of the sound.
+  /// A broadcast stream of preview state changes: started, paused, stopped
+  /// and completed, each with the uri of the sound.
   ///
   /// Empty on unsupported platforms and in the default implementation.
   Stream<RingtonePreviewEvent> get previewEvents =>

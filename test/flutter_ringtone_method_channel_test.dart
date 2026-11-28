@@ -178,6 +178,74 @@ void main() {
     });
   });
 
+  group('pause, resume and seek', () {
+    test('call the matching native methods', () async {
+      await platform.pausePreview();
+      await platform.resumePreview();
+      await platform.seekPreview(const Duration(milliseconds: 2500));
+      expect(calls.map((c) => c.method), [
+        'pausePreview',
+        'resumePreview',
+        'seekPreview',
+      ]);
+      expect(calls.last.arguments, <String, Object?>{'position': 2500});
+    });
+
+    test('complete without throwing when the channel fails', () async {
+      respond = (_) => throw PlatformException(code: 'boom');
+      await expectLater(platform.pausePreview(), completes);
+      await expectLater(platform.resumePreview(), completes);
+      await expectLater(platform.seekPreview(Duration.zero), completes);
+    });
+  });
+
+  group('previewPositions', () {
+    const positions = EventChannel('flutter_ringtone/preview_position');
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockStreamHandler(positions, null);
+    });
+
+    test('parses positions and skips malformed ones', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockStreamHandler(
+        positions,
+        MockStreamHandler.inline(onListen: (arguments, sink) {
+          sink.success(<String, Object>{
+            'uri': 'content://a',
+            'position': 1200,
+            'duration': 3000,
+          });
+          sink.success(<String, Object>{'uri': 'content://a'});
+          sink.success(<String, Object>{
+            'uri': 'content://a',
+            'position': 0,
+            'duration': -1,
+          });
+          sink.endOfStream();
+        }),
+      );
+      final received =
+          await MethodChannelFlutterRingtone().previewPositions.toList();
+      expect(received, const [
+        RingtonePreviewPosition(
+          uri: 'content://a',
+          position: Duration(milliseconds: 1200),
+          duration: Duration(seconds: 3),
+        ),
+        RingtonePreviewPosition(uri: 'content://a', position: Duration.zero),
+      ]);
+    });
+
+    test('is a broadcast stream', () {
+      expect(
+        MethodChannelFlutterRingtone().previewPositions.isBroadcast,
+        isTrue,
+      );
+    });
+  });
+
   group('previewEvents', () {
     const events = EventChannel('flutter_ringtone/preview_events');
 
@@ -203,6 +271,7 @@ void main() {
       sendEvents(<Object?>[
         <String, Object>{'state': 'started', 'uri': 'content://a'},
         <String, Object>{'state': 'rewinding', 'uri': 'content://a'},
+        <String, Object>{'state': 'paused', 'uri': 'content://a'},
         'not a map',
         <String, Object>{'state': 'stopped', 'uri': 'content://a'},
         <String, Object>{'state': 'completed', 'uri': 'content://b'},
@@ -212,6 +281,10 @@ void main() {
       expect(received, const [
         RingtonePreviewEvent(
           state: RingtonePreviewState.started,
+          uri: 'content://a',
+        ),
+        RingtonePreviewEvent(
+          state: RingtonePreviewState.paused,
           uri: 'content://a',
         ),
         RingtonePreviewEvent(

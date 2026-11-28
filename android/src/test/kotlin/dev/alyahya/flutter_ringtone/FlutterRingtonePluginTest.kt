@@ -153,6 +153,13 @@ internal class FlutterRingtonePluginTest {
     }
 
     @Test
+    fun previewControls_withoutAPreview_complete() {
+        Mockito.verify(call("pausePreview")).success(null)
+        Mockito.verify(call("resumePreview")).success(null)
+        Mockito.verify(call("seekPreview", mapOf("position" to 1000))).success(null)
+    }
+
+    @Test
     fun getRingtones_withoutEngine_returnsEmptyList() {
         Mockito.verify(call("getRingtones", emptyMap())).success(emptyList<Map<String, Any>>())
     }

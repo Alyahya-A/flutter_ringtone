@@ -261,6 +261,92 @@ void main() {
     expect(events.last.state, RingtonePreviewState.stopped);
     await sub.cancel();
   });
+
+  testWidgets('previewPositions advance while a preview plays',
+      (WidgetTester tester) async {
+    final uri = (await FlutterRingtone.getRingtones()).first.uri;
+    final positions = <RingtonePreviewPosition>[];
+    final sub = FlutterRingtone.previewPositions.listen(positions.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    await FlutterRingtone.playPreview(uri, volume: 0.1)
+        .timeout(_previewTimeout);
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    await FlutterRingtone.stopPreview();
+    await sub.cancel();
+
+    expect(positions.length, greaterThanOrEqualTo(3));
+    expect(positions.every((p) => p.uri == uri), isTrue);
+    expect(positions.last.position, greaterThan(positions.first.position));
+    expect(positions.first.duration, isNotNull);
+  });
+
+  testWidgets('pausePreview holds the position and resumePreview goes on',
+      (WidgetTester tester) async {
+    final uri = (await FlutterRingtone.getRingtones()).first.uri;
+    final events = <RingtonePreviewEvent>[];
+    final positions = <RingtonePreviewPosition>[];
+    final eventSub = FlutterRingtone.previewEvents.listen(events.add);
+    final positionSub = FlutterRingtone.previewPositions.listen(positions.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    await FlutterRingtone.playPreview(uri, volume: 0.1)
+        .timeout(_previewTimeout);
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await FlutterRingtone.pausePreview();
+    await _waitFor(
+      () => events.any((e) => e.state == RingtonePreviewState.paused),
+    );
+    expect(await FlutterRingtone.isPreviewPlaying(), isFalse);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final pausedAt = positions.last.position;
+    final countWhilePaused = positions.length;
+    await Future<void>.delayed(const Duration(seconds: 1));
+    // No ticks while paused.
+    expect(positions.length, countWhilePaused);
+
+    await FlutterRingtone.resumePreview();
+    await _waitFor(() => events.last.state == RingtonePreviewState.started);
+    expect(await FlutterRingtone.isPreviewPlaying(), isTrue);
+    await _waitFor(() => positions.last.position > pausedAt);
+    // It went on from the paused position, not from the start.
+    expect(
+      positions.last.position,
+      lessThan(pausedAt + const Duration(seconds: 2)),
+    );
+
+    await FlutterRingtone.stopPreview();
+    expect(
+      events.map((e) => e.state),
+      containsAllInOrder([
+        RingtonePreviewState.started,
+        RingtonePreviewState.paused,
+        RingtonePreviewState.started,
+      ]),
+    );
+    await eventSub.cancel();
+    await positionSub.cancel();
+  });
+
+  testWidgets('seekPreview moves the position', (WidgetTester tester) async {
+    final uri = (await FlutterRingtone.getRingtones()).first.uri;
+    final positions = <RingtonePreviewPosition>[];
+    final sub = FlutterRingtone.previewPositions.listen(positions.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    await FlutterRingtone.playPreview(uri, volume: 0.1)
+        .timeout(_previewTimeout);
+    await _waitFor(() => positions.isNotEmpty);
+    final duration = positions.first.duration!;
+    final target = duration * 0.6;
+    await FlutterRingtone.seekPreview(target);
+    await _waitFor(
+      () => positions.last.position >=
+          target - const Duration(milliseconds: 300),
+    );
+    await FlutterRingtone.stopPreview();
+    await sub.cancel();
+  });
 }
 
 // A preview future must always complete; a hang fails the test instead.
