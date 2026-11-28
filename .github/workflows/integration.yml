@@ -71,4 +71,8 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           working-directory: example
-          script: flutter test integration_test -d emulator-5554
+          # Shows the system sounds before the tests, and the device log if they fail.
+          script: |
+            adb shell content query --uri content://media/internal/audio/media --projection _id:title | head -3
+            adb shell content query --uri content://media/internal/audio/media --projection _id | wc -l
+            flutter test integration_test -d emulator-5554 || (adb logcat -d | grep -iE "flutter_ringtone|RingtoneManager|MediaProvider|MediaScanner|AndroidRuntime" | tail -80; exit 1)
