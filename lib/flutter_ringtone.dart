@@ -64,7 +64,9 @@ class FlutterRingtone {
   /// (fileName null → auto-generate; a trailing audio extension is dropped and
   /// names with `/` or `\` are rejected) | Returns: `String` (path) or `null`
   ///
-  /// **Details:** Detects MIME → maps to extension (mp3, ogg, m4a, wav). Writes to
+  /// **Details:** Takes the extension from the MIME type with Android's `MimeTypeMap`
+  /// (the source file's own extension first, for example ogg or mp3; mp3
+  /// when unknown). Writes to
   /// `filesDir/ringtones/<fileName>.<ext>`. On error: returns null, calls [onError] if provided.
   ///
   /// **Sample:**

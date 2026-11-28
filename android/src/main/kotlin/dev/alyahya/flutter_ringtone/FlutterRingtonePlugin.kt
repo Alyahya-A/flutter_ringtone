@@ -10,6 +10,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -233,8 +236,12 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                 val uri = resolveDefaultUri(context, Uri.parse(uriStr))
                 val contentResolver = context.contentResolver
 
-                val mimeType = contentResolver.getType(uri) ?: "audio/mpeg"
-                val ext = mimeToExt(mimeType)
+                val mimeType = contentResolver.getType(uri)
+                    ?: queryString(context, uri, MediaStore.MediaColumns.MIME_TYPE)
+                val displayName = queryString(context, uri, OpenableColumns.DISPLAY_NAME)
+                val ext = extensionFor(mimeType, displayName) {
+                    MimeTypeMap.getSingleton().getExtensionFromMimeType(it)
+                }
 
                 val baseName = requestedBaseName
                     ?: "ringtone_${Math.abs(uri.hashCode())}_${System.currentTimeMillis()}"
@@ -274,14 +281,13 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         return RingtoneManager.getActualDefaultRingtoneUri(context, type) ?: uri
     }
 
-    private fun mimeToExt(mime: String): String = when {
-        mime.contains("ogg") -> "ogg"
-        mime.contains("m4a") || mime.contains("mp4") -> "m4a"
-        mime.contains("aac") -> "aac"
-        mime.contains("flac") -> "flac"
-        mime.contains("wav") -> "wav"
-        mime.contains("amr") -> "amr"
-        else -> "mp3"
+    // One column of the first row, or null when the provider does not have it.
+    private fun queryString(context: Context, uri: Uri, column: String): String? = try {
+        context.contentResolver.query(uri, arrayOf(column), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null
+        }
+    } catch (e: Exception) {
+        null
     }
 
     private fun playPreview(call: MethodCall, result: Result) {
@@ -398,7 +404,47 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     companion object {
         private const val PICK_RINGTONE_REQUEST = 9001
 
-        private val AUDIO_EXTENSIONS = setOf("mp3", "ogg", "m4a", "aac", "flac", "wav", "amr")
+        private val AUDIO_EXTENSIONS = setOf(
+            "mp3", "ogg", "oga", "opus", "m4a", "m4r", "aac", "flac", "wav", "amr",
+            "mid", "midi", "mka", "3gp",
+        )
+
+        private val SAFE_EXTENSION = Regex("[a-z0-9]{1,8}")
+
+        // The usual audio types, with the extension people expect. MimeTypeMap
+        // gives "oga" for audio/ogg on Android 16, for example.
+        private val COMMON_EXTENSIONS = mapOf(
+            "audio/ogg" to "ogg", "application/ogg" to "ogg", "audio/vorbis" to "ogg",
+            "audio/mpeg" to "mp3", "audio/mp3" to "mp3",
+            "audio/mp4" to "m4a", "audio/x-m4a" to "m4a", "audio/m4a" to "m4a",
+            "audio/aac" to "aac", "audio/x-aac" to "aac",
+            "audio/flac" to "flac", "audio/x-flac" to "flac",
+            "audio/wav" to "wav", "audio/x-wav" to "wav", "audio/wave" to "wav",
+            "audio/amr" to "amr", "audio/opus" to "opus",
+            "audio/midi" to "mid", "audio/x-midi" to "mid", "audio/sp-midi" to "mid",
+        )
+
+        /**
+         * The extension for a copied sound, in this order: the source file's own
+         * audio extension ([displayName]), the usual one for [mimeType], what
+         * Android's MimeTypeMap says ([lookup], for less common formats), and
+         * finally mp3.
+         */
+        internal fun extensionFor(
+            mimeType: String?,
+            displayName: String?,
+            lookup: (String) -> String?,
+        ): String {
+            val fromName = displayName?.substringAfterLast('.', "")?.lowercase()
+            if (fromName != null && fromName in AUDIO_EXTENSIONS) return fromName
+
+            val mime = mimeType?.substringBefore(';')?.trim()?.lowercase()
+            if (mime.isNullOrEmpty()) return "mp3"
+            COMMON_EXTENSIONS[mime]?.let { return it }
+            val fromSystem = runCatching { lookup(mime) }.getOrNull()?.lowercase()
+            if (fromSystem != null && SAFE_EXTENSION.matches(fromSystem)) return fromSystem
+            return "mp3"
+        }
 
         /**
          * One getRingtones row for Dart. The id stays a Long: MediaStore row ids

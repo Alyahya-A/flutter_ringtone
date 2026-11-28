@@ -42,7 +42,11 @@ void main() {
     final file = File(path!);
     expect(file.existsSync(), isTrue);
     expect(file.lengthSync(), greaterThan(0));
-    expect(file.uri.pathSegments.last, startsWith('integration_test_copy.'));
+    final name = file.uri.pathSegments.last;
+    expect(name, startsWith('integration_test_copy.'));
+    // The copy keeps the source file's extension: stock images ship .ogg
+    // sounds, which MimeTypeMap alone would name .oga on Android 16.
+    expect(name.split('.').last, 'ogg');
     file.deleteSync();
   });
 
