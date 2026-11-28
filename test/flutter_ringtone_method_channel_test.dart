@@ -134,7 +134,18 @@ void main() {
         'uri': 'content://test',
         'volume': 1.0,
         'usage': 'alarm',
+        'loop': false,
       });
+    });
+
+    test('forwards loop', () async {
+      await platform.playPreviewWithOptions(
+        'content://test',
+        options: const RingtonePreviewOptions(loop: true),
+      );
+      final args = calls.single.arguments as Map<Object?, Object?>;
+      expect(args['loop'], true);
+      expect(args['usage'], 'alarm');
     });
 
     test('forwards a custom usage and volume', () async {

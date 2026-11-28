@@ -21,7 +21,7 @@ What is planned for `flutter_ringtone`, grouped into milestones. Milestones are 
 | Works without an open screen (copy, list, preview) | released | ✅ | 🔜 M7 |
 | Read the device's default ringtone / alarm / notification sound | 🔜 M3 | 🔜 | ❌ no API on iOS |
 | Preview state (`isPreviewPlaying`, `previewEvents`) | M3 (next release) | ✅ | 🔜 M7 |
-| Looping preview | 🔜 M3 | 🔜 | 🔜 M7 |
+| Looping preview | M3 (next release) | ✅ | 🔜 M7 |
 | Pause, resume and seek | 🔜 M3 | 🔜 | 🔜 M7 |
 | Volume on Android 8.1 and older | M3 (next release) | ✅ | n/a |
 | Play app assets and files | 🔜 M3 | 🔜 | 🔜 M7 |
@@ -73,7 +73,7 @@ Previews move from Android's `Ringtone` class to `MediaPlayer`, which unlocks th
 
 - [ ] ✨ `getDefault(type)`: read the device's current default ringtone, alarm or notification sound (URI and title), no permission needed.
 - [x] ✨ Preview state: `isPreviewPlaying` and the `previewEvents` stream (started, stopped, completed; paused comes with pause and resume).
-- [ ] ✨ Looping preview (handy for alarm-style previews).
+- [x] ✨ Looping preview (`loop: true` on `playPreview`, handy for alarm-style previews).
 - [ ] ✨ Pause, resume and seek, plus a position stream for progress bars.
 - [x] ✨ Volume control on Android 8.1 and older (previews now play with `MediaPlayer`).
 - [ ] ✨ Play app assets (`asset:///…`) and files (e.g. the result of `copyToStorage`) with the same preview API.

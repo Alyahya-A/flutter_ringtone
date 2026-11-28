@@ -357,6 +357,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             uri = uriStr,
             volume = previewVolume(call.argument<Double>("volume")),
             usage = usageFor(call.argument<String>("usage")),
+            loop = call.argument<Boolean>("loop") ?: false,
         )
 
         // Preview is best-effort: the future completes once the sound plays,
@@ -551,8 +552,16 @@ internal class PreviewPlayer(
     private val onEvent: (state: String, uri: String) -> Unit = { _, _ -> },
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
 ) {
-    /** What to play: [volume] from 0 to 1, [usage] an AudioAttributes usage. */
-    internal data class Request(val uri: String, val volume: Float, val usage: Int)
+    /**
+     * What to play: [volume] from 0 to 1, [usage] an AudioAttributes usage,
+     * [loop] to play again from the start until stopped.
+     */
+    internal data class Request(
+        val uri: String,
+        val volume: Float,
+        val usage: Int,
+        val loop: Boolean = false,
+    )
 
     /** The state names sent to Dart, matching RingtonePreviewState. */
     internal object State {
@@ -692,6 +701,8 @@ internal class PreviewPlayer(
         }
         try {
             player.setVolume(s.request.volume, s.request.volume)
+            // A looping MediaPlayer never reports completion.
+            player.isLooping = s.request.loop
             player.prepareAsync()
         } catch (e: IllegalStateException) {
             fallBack(s)
@@ -707,20 +718,32 @@ internal class PreviewPlayer(
     // The system Ringtone has no completion callback: check it while it plays.
     // Its remote player can report "not playing" for a moment right after
     // play(), so a stop only counts once it was seen playing, or after a grace
-    // period.
+    // period. A looping preview starts again instead of completing (Ringtone
+    // can loop by itself only from API 28).
     private fun watchSystemSound(s: Session, system: SystemSound, since: Long) {
         var seenPlaying = false
+        var playingSince = since
         val check = object : Runnable {
             override fun run() {
                 if (s !== session || s.system !== system) return
                 val playing = runCatching { system.isPlaying }.getOrDefault(false)
                 if (playing) seenPlaying = true
-                val graceOver = clock() - since >= SYSTEM_SOUND_GRACE_MS
+                val graceOver = clock() - playingSince >= SYSTEM_SOUND_GRACE_MS
                 if (!playing && (seenPlaying || graceOver)) {
-                    end(s, State.COMPLETED)
-                } else {
-                    mainHandler.postDelayed(this, SYSTEM_SOUND_POLL_MS)
+                    if (!s.request.loop) {
+                        end(s, State.COMPLETED)
+                        return
+                    }
+                    try {
+                        system.play()
+                    } catch (e: Exception) {
+                        end(s, State.STOPPED)
+                        return
+                    }
+                    seenPlaying = false
+                    playingSince = clock()
                 }
+                mainHandler.postDelayed(this, SYSTEM_SOUND_POLL_MS)
             }
         }
         mainHandler.postDelayed(check, SYSTEM_SOUND_POLL_MS)
@@ -797,6 +820,7 @@ internal class AndroidPreviewBackend(private val context: Context) : PreviewPlay
         // throws NoSuchMethodError, which is not an Exception.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             ringtone.volume = request.volume
+            ringtone.isLooping = request.loop
         }
         return object : PreviewPlayer.SystemSound {
             override fun play() = ringtone.play()

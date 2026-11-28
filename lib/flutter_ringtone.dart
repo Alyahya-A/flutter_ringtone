@@ -94,7 +94,7 @@ class FlutterRingtone {
   ///
   /// Android only; a no-op on other platforms.
   ///
-  /// **MethodChannel:** `playPreview` | Args: `{uri: String, volume: double, usage: String}` | Returns: nothing
+  /// **MethodChannel:** `playPreview` | Args: `{uri: String, volume: double, usage: String, loop: bool}` | Returns: nothing
   ///
   /// **Details:** Stops the previous preview before starting the new one, and
   /// plays with Android's `MediaPlayer` on the audio [usage] (default
@@ -104,20 +104,35 @@ class FlutterRingtone {
   /// ringtone in shared storage) is played by the system `Ringtone` instead,
   /// where [volume] needs Android 9 (API 28) or newer.
   ///
+  /// With [loop] set, the sound plays again from the start until
+  /// [stopPreview] (or a new preview) ends it, and never reports
+  /// [RingtonePreviewState.completed]. Handy for alarm-style previews.
+  ///
   /// The future completes once the sound starts playing, or when it cannot
   /// be played. It never throws.
   ///
   /// **Sample:**
   /// ```dart
   /// await FlutterRingtone.playPreview(uri, volume: 0.5);
+  /// await FlutterRingtone.playPreview(alarmUri, loop: true);
   /// ```
   static Future<void> playPreview(
     String uri, {
     double volume = 1.0,
     RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
+    bool loop = false,
   }) {
-    return FlutterRingtonePlatform.instance
-        .playPreview(uri, volume: volume, usage: usage);
+    final options = RingtonePreviewOptions(
+      volume: volume,
+      usage: usage,
+      loop: loop,
+    );
+    final platform = FlutterRingtonePlatform.instance;
+    // Platforms and test fakes written for 1.0 only override playPreview.
+    if (options.usesOnlyBasicOptions) {
+      return platform.playPreview(uri, volume: volume, usage: usage);
+    }
+    return platform.playPreviewWithOptions(uri, options: options);
   }
 
   /// Stops the currently playing preview.

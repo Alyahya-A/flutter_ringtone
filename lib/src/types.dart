@@ -115,6 +115,47 @@ class RingtonePickerOptions {
       'existingUri: $existingUri, title: $title)';
 }
 
+/// How a preview plays, for [FlutterRingtonePlatform.playPreviewWithOptions].
+///
+/// Apps pass these as named arguments of [FlutterRingtone.playPreview].
+class RingtonePreviewOptions {
+  /// Creates preview options. The defaults match [FlutterRingtone.playPreview].
+  const RingtonePreviewOptions({
+    this.volume = 1.0,
+    this.usage = RingtonePreviewUsage.alarm,
+    this.loop = false,
+  });
+
+  /// From 0.0 to 1.0, relative to the device volume of [usage].
+  final double volume;
+
+  /// The audio stream, which decides which volume slider applies.
+  final RingtonePreviewUsage usage;
+
+  /// Play again from the start until the preview is stopped.
+  final bool loop;
+
+  /// Whether only the options of the first version are used ([volume] and
+  /// [usage]), so [FlutterRingtonePlatform.playPreview] can play it.
+  bool get usesOnlyBasicOptions => !loop;
+
+  @override
+  String toString() =>
+      'RingtonePreviewOptions(volume: $volume, usage: ${usage.name}, loop: $loop)';
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RingtonePreviewOptions &&
+          runtimeType == other.runtimeType &&
+          volume == other.volume &&
+          usage == other.usage &&
+          loop == other.loop;
+
+  @override
+  int get hashCode => Object.hash(volume, usage, loop);
+}
+
 /// Audio usage a preview plays with, so it follows the matching volume slider.
 enum RingtonePreviewUsage {
   /// Alarm volume (default).

@@ -84,8 +84,8 @@ internal class PreviewPlayerTest {
         return mp
     }
 
-    private fun request(uri: String = "content://media/1", volume: Float = 1f) =
-        PreviewPlayer.Request(uri, volume, AudioAttributes.USAGE_ALARM)
+    private fun request(uri: String = "content://media/1", volume: Float = 1f, loop: Boolean = false) =
+        PreviewPlayer.Request(uri, volume, AudioAttributes.USAGE_ALARM, loop)
 
     private fun play(request: PreviewPlayer.Request = request()) = player.play(request) { replies++ }
 
@@ -281,6 +281,39 @@ internal class PreviewPlayerTest {
         assertTrue(player.isPlaying)
         runDelayed(PreviewPlayer.SYSTEM_SOUND_GRACE_MS)
         assertEquals("completed", events.last().first)
+    }
+
+    @Test
+    fun loop_isSetOnTheMediaPlayerBeforePreparing() {
+        play(request(loop = true))
+        val mp = backend.players.single()
+        val order = Mockito.inOrder(mp)
+        order.verify(mp).isLooping = true
+        order.verify(mp).prepareAsync()
+    }
+
+    @Test
+    fun loop_isOffByDefault() {
+        play()
+        Mockito.verify(backend.players.single()).isLooping = false
+    }
+
+    @Test
+    fun loop_restartsTheSystemSoundInsteadOfCompleting() {
+        backend.sourceError = SecurityException("no access")
+        play(request(loop = true))
+        val sound = backend.system!!
+        sound.isPlaying = true
+        runDelayed(PreviewPlayer.SYSTEM_SOUND_POLL_MS)
+        sound.isPlaying = false
+        runDelayed(PreviewPlayer.SYSTEM_SOUND_POLL_MS)
+        assertEquals(2, sound.plays)
+        assertEquals(listOf("started"), events.map { it.first })
+        assertTrue(player.isPlaying)
+        // It keeps being watched until stopPreview.
+        assertEquals(1, delayed.size)
+        player.stop()
+        assertEquals(listOf("started", "stopped"), events.map { it.first })
     }
 
     @Test
