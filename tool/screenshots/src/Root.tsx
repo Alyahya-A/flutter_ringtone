@@ -2,7 +2,7 @@ import React from 'react';
 import { AbsoluteFill, Img, Still, staticFile } from 'remotion';
 import { loadFont as loadInter } from '@remotion/google-fonts/Inter';
 import { loadFont as loadMono } from '@remotion/google-fonts/JetBrainsMono';
-import { CopyScreen, ListScreen, SCREEN_W } from './Screens';
+import { CopyScreen, ListScreen, OneUIPickerScreen, SCREEN_W } from './Screens';
 
 const { fontFamily: sans } = loadInter('normal', { weights: ['400', '500', '700', '800'], subsets: ['latin'] });
 const { fontFamily: mono } = loadMono('normal', { weights: ['400', '500'], subsets: ['latin'] });
@@ -149,7 +149,9 @@ const Feature: React.FC<{
   sub: string;
   code: Tok[];
   shot: Shot;
-}> = ({ n, label, title, sub, code, shot }) => (
+  // A second phone, shown side by side with the first.
+  shot2?: Shot;
+}> = ({ n, label, title, sub, code, shot, shot2 }) => (
   <AbsoluteFill style={{ fontFamily: sans }}>
     <Background />
     <div style={{ position: 'absolute', top: 130, left: 90, right: 90 }}>
@@ -162,7 +164,14 @@ const Feature: React.FC<{
         <Code tokens={code} />
       </div>
     </div>
-    <Phone src={shot} width={640} style={{ left: (W - 640) / 2, top: 700 }} />
+    {shot2 ? (
+      <>
+        <Phone src={shot} width={500} style={{ left: 50, top: 760, transform: 'rotate(-5deg)' }} />
+        <Phone src={shot2} width={500} style={{ right: 70, top: 720, transform: 'rotate(5deg)' }} />
+      </>
+    ) : (
+      <Phone src={shot} width={640} style={{ left: (W - 640) / 2, top: 700 }} />
+    )}
   </AbsoluteFill>
 );
 
@@ -205,7 +214,7 @@ const Hero: React.FC = () => (
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 44 }}>
         <Pill>No permissions</Pill>
         <Pill>No setup</Pill>
-        <Pill>Android 5 to 16</Pill>
+        <Pill>Android 7 to 16</Pill>
       </div>
     </div>
     <Phone src={<ListScreen />} width={500} style={{ left: 70, top: 900, transform: 'rotate(-7deg)' }} />
@@ -229,7 +238,7 @@ export const Root: React.FC = () => (
               The <Accent>native</Accent> picker
             </>
           }
-          sub="The system UI your users already know. Custom title, current choice highlighted."
+          sub="The system UI your users already know, on Pixel, Samsung and every other phone."
           code={[
             ['await ', kw],
             ['FlutterRingtone', cls],
@@ -238,6 +247,7 @@ export const Root: React.FC = () => (
             ['()', punc],
           ]}
           shot="picker_home.png"
+          shot2={<OneUIPickerScreen />}
         />
       )}
     />

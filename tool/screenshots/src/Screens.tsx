@@ -194,6 +194,147 @@ export const ListScreen: React.FC = () => {
   );
 };
 
+// Samsung One UI 8 (dark) system sound picker, as FlutterRingtone.pick()
+// opens it on a Galaxy phone. Redrawn from a device capture with a clean
+// status bar and one sound selected.
+const S = {
+  bg: '#000000',
+  card: '#1C1C1E',
+  title: '#E6EDEE',
+  text: '#F4F4F4',
+  muted: '#A9A9AD',
+  section: '#CFC6AC',
+  divider: '#3A3A3C',
+  radio: '#8E8E93',
+  accent: '#3E91FF',
+  bar: '#2A2A2C',
+};
+
+const OneUIStatusBar: React.FC = () => (
+  <div
+    style={{
+      height: 110,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      padding: '14px 64px 0',
+      fontSize: 42,
+      fontWeight: 600,
+      color: S.text,
+    }}
+  >
+    <span>9:41</span>
+    <span style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
+      {/* Wi-Fi */}
+      <svg width="46" height="36" viewBox="0 0 24 18">
+        <path d="M12 18 0 4.5A17 17 0 0 1 24 4.5z" fill={S.text} />
+      </svg>
+      {/* signal */}
+      <svg width="40" height="36" viewBox="0 0 20 18">
+        <rect x="0" y="12" width="3.5" height="6" rx="1" fill={S.text} />
+        <rect x="5.5" y="8" width="3.5" height="10" rx="1" fill={S.text} />
+        <rect x="11" y="4" width="3.5" height="14" rx="1" fill={S.text} />
+        <rect x="16.5" y="0" width="3.5" height="18" rx="1" fill={S.text} />
+      </svg>
+      {/* battery, One UI style pill with level */}
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          minWidth: 82,
+          height: 44,
+          borderRadius: 22,
+          background: S.text,
+          color: '#000',
+          fontSize: 30,
+          fontWeight: 700,
+        }}
+      >
+        100
+      </span>
+    </span>
+  </div>
+);
+
+const OneUIRadio: React.FC<{ on?: boolean }> = ({ on }) => (
+  <div
+    style={{
+      width: 62,
+      height: 62,
+      borderRadius: '50%',
+      border: `5px solid ${on ? S.accent : S.radio}`,
+      display: 'grid',
+      placeItems: 'center',
+      flexShrink: 0,
+    }}
+  >
+    {on && <div style={{ width: 34, height: 34, borderRadius: '50%', background: S.accent }} />}
+  </div>
+);
+
+const OneUIRow: React.FC<{ title: string; sub?: string; on?: boolean; divider?: boolean }> = ({ title, sub, on, divider }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: 56, padding: '0 60px 0 66px', height: sub ? 190 : 160, position: 'relative' }}>
+    <OneUIRadio on={on} />
+    <div>
+      <div style={{ fontSize: 50, fontWeight: 500, color: S.text }}>{title}</div>
+      {sub && <div style={{ fontSize: 38, color: on ? S.accent : S.muted, marginTop: 8 }}>{sub}</div>}
+    </div>
+    {divider && <div style={{ position: 'absolute', left: 184, right: 50, bottom: 0, height: 2, background: S.divider }} />}
+  </div>
+);
+
+export const OneUIPickerScreen: React.FC = () => {
+  const sounds = ['Asteroid', 'Astro', 'Atomic Bell', 'Aurora', 'Baby Bear', 'Birdsong Flow'];
+  const selected = 'Atomic Bell';
+  return (
+    <div style={{ width: SCREEN_W, height: SCREEN_H, background: S.bg, fontFamily: roboto, position: 'relative', overflow: 'hidden' }}>
+      <OneUIStatusBar />
+      <div style={{ textAlign: 'center', fontSize: 104, fontWeight: 500, letterSpacing: -1, color: S.title, marginTop: 250 }}>
+        Choose a sound
+      </div>
+      <div style={{ height: 150, display: 'flex', alignItems: 'center', padding: '0 70px', marginTop: 210 }}>
+        <svg width="40" height="64" viewBox="0 0 10 16">
+          <path d="M8.5 1 1.5 8l7 7" stroke={S.text} strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </div>
+      <div style={{ margin: '20px 28px 0', background: S.card, borderRadius: 64, overflow: 'hidden' }}>
+        <OneUIRow title="Default ringtone" sub="Galaxy Bells" />
+      </div>
+      <div style={{ fontSize: 40, fontWeight: 600, color: S.section, margin: '70px 0 34px 78px' }}>Galaxy</div>
+      <div style={{ margin: '0 28px', background: S.card, borderRadius: 64, overflow: 'hidden', paddingTop: 12 }}>
+        {sounds.map((t, i) => (
+          <OneUIRow key={t} title={t} on={t === selected} sub={t === selected ? 'Playing' : undefined} divider={i < sounds.length - 1} />
+        ))}
+      </div>
+      {/* volume bar */}
+      <div
+        style={{
+          position: 'absolute',
+          left: 28,
+          right: 28,
+          bottom: 96,
+          height: 196,
+          borderRadius: 98,
+          background: S.bar,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 52,
+          padding: '0 76px',
+          boxShadow: '0 -30px 60px rgba(0,0,0,0.7)',
+        }}
+      >
+        <Icon d={P.volume} size={70} color={S.text} />
+        <div style={{ flex: 1, height: 38, borderRadius: 19, background: '#46464A', position: 'relative' }}>
+          <div style={{ width: '62%', height: 38, borderRadius: 19, background: S.accent }} />
+          <div style={{ position: 'absolute', left: 'calc(62% - 36px)', top: -17, width: 72, height: 72, borderRadius: 36, background: '#FFFFFF', boxShadow: '0 2px 8px rgba(0,0,0,0.5)' }} />
+        </div>
+      </div>
+      <div style={{ position: 'absolute', bottom: 34, left: '50%', marginLeft: -130, width: 260, height: 12, borderRadius: 6, background: '#F4F4F4', opacity: 0.85 }} />
+    </div>
+  );
+};
+
 const Card: React.FC<{ children: React.ReactNode; style?: React.CSSProperties }> = ({ children, style }) => (
   <div style={{ background: M.surface, borderRadius: 52, padding: 48, boxShadow: '0 2px 6px rgba(0,40,34,0.06)', ...style }}>{children}</div>
 );

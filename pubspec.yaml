@@ -36,7 +36,7 @@ flutter:
 screenshots:
   - description: "flutter_ringtone: native ringtone picker, copy, preview and list for Android."
     path: screenshots/hero.webp
-  - description: "The native Android ringtone picker, opened with FlutterRingtone.pick()."
+  - description: "The native ringtone picker on Pixel and Samsung, opened with FlutterRingtone.pick()."
     path: screenshots/pick.webp
   - description: "Copy a picked ringtone into app storage with copyToStorage()."
     path: screenshots/copy.webp

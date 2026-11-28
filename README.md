@@ -6,7 +6,7 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Alyahya-A/flutter_ringtone/main/screenshots/hero.webp" alt="flutter_ringtone overview" width="180">
-  <img src="https://raw.githubusercontent.com/Alyahya-A/flutter_ringtone/main/screenshots/pick.webp" alt="Native ringtone picker with pick()" width="180">
+  <img src="https://raw.githubusercontent.com/Alyahya-A/flutter_ringtone/main/screenshots/pick.webp" alt="Native ringtone picker on Pixel and Samsung with pick()" width="180">
   <img src="https://raw.githubusercontent.com/Alyahya-A/flutter_ringtone/main/screenshots/copy.webp" alt="Copy a ringtone to app storage with copyToStorage()" width="180">
   <img src="https://raw.githubusercontent.com/Alyahya-A/flutter_ringtone/main/screenshots/list.webp" alt="List system sounds with getRingtones()" width="180">
 </p>
