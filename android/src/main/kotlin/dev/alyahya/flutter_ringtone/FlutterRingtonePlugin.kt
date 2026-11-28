@@ -1,6 +1,7 @@
 package dev.alyahya.flutter_ringtone
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.Ringtone
@@ -229,7 +230,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         io().execute {
             var outFile: File? = null
             try {
-                val uri = Uri.parse(uriStr)
+                val uri = resolveDefaultUri(context, Uri.parse(uriStr))
                 val contentResolver = context.contentResolver
 
                 val mimeType = contentResolver.getType(uri) ?: "audio/mpeg"
@@ -261,6 +262,16 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                 mainHandler.post { result.error("copy_failed", message, null) }
             }
         }
+    }
+
+    // The picker's *Default* entry is an alias (content://settings/system/...)
+    // that newer Android versions refuse to open as a file. Copy the sound it
+    // currently points to instead.
+    private fun resolveDefaultUri(context: Context, uri: Uri): Uri {
+        if (!RingtoneManager.isDefault(uri)) return uri
+        val type = RingtoneManager.getDefaultType(uri)
+        if (type == -1) return uri
+        return RingtoneManager.getActualDefaultRingtoneUri(context, type) ?: uri
     }
 
     private fun mimeToExt(mime: String): String = when {

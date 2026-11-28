@@ -164,7 +164,7 @@ static Future<String?> copyToStorage(
 | **Returns**    | Absolute path under the app’s **internal** storage: `getFilesDir()/ringtones/<fileName>.<ext>`.                        |
 | **`null`**     | Failure (the reason is passed to `onError`, and no partial file is left behind) or non-Android.                        |
 
-The copy runs on a background thread, so large files do not block the UI.
+The copy runs on a background thread, so large files do not block the UI. If the URI is the picker's *Default* entry (`isDefault: true`), the sound it currently points to is copied.
 
 **Extension** is inferred from the content resolver MIME type (e.g. `audio/mpeg` → `.mp3`, OGG/M4A/WAV when detected; default `.mp3`).
 
