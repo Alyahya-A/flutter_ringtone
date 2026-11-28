@@ -31,6 +31,7 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
 - [Testing](#testing)
 - [Android implementation notes](#android-implementation-notes)
 - [Example app](#example-app)
+- [Roadmap](#roadmap)
 - [Links](#links)
 - [Author & license](#author--license)
 
@@ -245,7 +246,7 @@ Used by [`pick`](#flutterringtonepick). All fields are documented in the [pick](
 
 ### `RingtonePreviewUsage`
 
-Used by [`playPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview): `alarm` (default), `ringtone`, `notification` or `media` — the volume slider the preview follows.
+Used by [`playPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview): `alarm` (default), `ringtone`, `notification` or `media`: the volume slider the preview follows.
 
 ---
 
@@ -318,6 +319,12 @@ flutter run
 
 ---
 
+## Roadmap
+
+Planned fixes and features, grouped into milestones, are in [ROADMAP.md](https://github.com/Alyahya-A/flutter_ringtone/blob/main/ROADMAP.md). Requests are welcome in the [issue tracker](https://github.com/alyahya-a/flutter_ringtone/issues).
+
+---
+
 ## Links
 
 - **pub.dev (package):** [pub.dev/packages/flutter_ringtone](https://pub.dev/packages/flutter_ringtone)
@@ -332,4 +339,4 @@ flutter run
 
 **Author:** [Abdulrahman Alyahya](https://alyahya.dev)
 
-**License:** MIT — see [LICENSE](LICENSE).
+**License:** MIT. See [LICENSE](LICENSE).

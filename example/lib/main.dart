@@ -57,7 +57,7 @@ class _DemoPageState extends State<DemoPage> {
             title: 'FlutterRingtone.pick',
             hint:
                 'Opens the system picker (current choice highlighted via existingUri). '
-                'You get uri + title + isDefault — no file path.',
+                'You get uri, title and isDefault, no file path.',
             footer: _picked == null
                 ? null
                 : '→ ${_picked!.title}${_picked!.isDefault ? ' (Default)' : ''}\n${_picked!.uri}',
@@ -131,7 +131,7 @@ class _DemoPageState extends State<DemoPage> {
             hint:
                 'Loads system ringtones so you can build your own list '
                 '(e.g. ListView). Tap a row to preview.',
-            footer: _items.isEmpty ? null : '${_items.length} items — first rows:',
+            footer: _items.isEmpty ? null : '${_items.length} items, first rows:',
             extra: _items.isEmpty
                 ? null
                 : ListView.separated(

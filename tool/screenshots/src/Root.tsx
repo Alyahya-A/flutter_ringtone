@@ -2,6 +2,7 @@ import React from 'react';
 import { AbsoluteFill, Img, Still, staticFile } from 'remotion';
 import { loadFont as loadInter } from '@remotion/google-fonts/Inter';
 import { loadFont as loadMono } from '@remotion/google-fonts/JetBrainsMono';
+import { CopyScreen, ListScreen, SCREEN_W } from './Screens';
 
 const { fontFamily: sans } = loadInter('normal', { weights: ['400', '500', '700', '800'], subsets: ['latin'] });
 const { fontFamily: mono } = loadMono('normal', { weights: ['400', '500'], subsets: ['latin'] });
@@ -39,7 +40,9 @@ const Background: React.FC = () => (
   </AbsoluteFill>
 );
 
-const Phone: React.FC<{ src: string; width: number; style?: React.CSSProperties }> = ({ src, width, style }) => {
+type Shot = string | React.ReactNode;
+
+const Phone: React.FC<{ src: Shot; width: number; style?: React.CSSProperties }> = ({ src, width, style }) => {
   const bezel = Math.round(width * 0.03);
   const screenW = width - bezel * 2;
   const screenH = Math.round((screenW * 2400) / 1080);
@@ -57,10 +60,16 @@ const Phone: React.FC<{ src: string; width: number; style?: React.CSSProperties 
         ...style,
       }}
     >
-      <Img
-        src={staticFile(src)}
-        style={{ width: screenW, height: screenH, borderRadius: width * 0.105, display: 'block' }}
-      />
+      {typeof src === 'string' ? (
+        <Img
+          src={staticFile(src)}
+          style={{ width: screenW, height: screenH, borderRadius: width * 0.105, display: 'block' }}
+        />
+      ) : (
+        <div style={{ width: screenW, height: screenH, borderRadius: width * 0.105, overflow: 'hidden' }}>
+          <div style={{ transform: `scale(${screenW / SCREEN_W})`, transformOrigin: 'top left' }}>{src}</div>
+        </div>
+      )}
       {/* camera punch-hole */}
       <div
         style={{
@@ -139,7 +148,7 @@ const Feature: React.FC<{
   title: React.ReactNode;
   sub: string;
   code: Tok[];
-  shot: string;
+  shot: Shot;
 }> = ({ n, label, title, sub, code, shot }) => (
   <AbsoluteFill style={{ fontFamily: sans }}>
     <Background />
@@ -196,10 +205,10 @@ const Hero: React.FC = () => (
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 44 }}>
         <Pill>No permissions</Pill>
         <Pill>No setup</Pill>
-        <Pill>Android 5 – 16</Pill>
+        <Pill>Android 5 to 16</Pill>
       </div>
     </div>
-    <Phone src="app_list.png" width={500} style={{ left: 70, top: 900, transform: 'rotate(-7deg)' }} />
+    <Phone src={<ListScreen />} width={500} style={{ left: 70, top: 900, transform: 'rotate(-7deg)' }} />
     <Phone src="picker_home.png" width={540} style={{ right: 60, top: 820, transform: 'rotate(6deg)' }} />
   </AbsoluteFill>
 );
@@ -245,14 +254,14 @@ export const Root: React.FC = () => (
               From a URI to a <Accent>real file</Accent>
             </>
           }
-          sub="Get uri, title and isDefault, then copy the sound into app storage — off the main thread."
+          sub="Get uri, title and isDefault, then copy the sound into app storage, off the main thread."
           code={[
             ['FlutterRingtone', cls],
             ['.', punc],
             ['copyToStorage', fn],
             ['(uri)', punc],
           ]}
-          shot="app_picked.png"
+          shot={<CopyScreen />}
         />
       )}
     />
@@ -276,7 +285,7 @@ export const Root: React.FC = () => (
             ['getRingtones', fn],
             ['()', punc],
           ]}
-          shot="app_list.png"
+          shot={<ListScreen />}
         />
       )}
     />

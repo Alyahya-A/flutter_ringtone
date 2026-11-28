@@ -92,7 +92,7 @@ class FlutterRingtone {
   ///
   /// Android only; a no-op on other platforms. Volume control requires API 28+.
   ///
-  /// **MethodChannel:** `playPreview` | Args: `{uri: String, volume: double}` | Returns: —
+  /// **MethodChannel:** `playPreview` | Args: `{uri: String, volume: double, usage: String}` | Returns: nothing
   ///
   /// **Details:** Stops previous ringtone before starting new one. Plays with the
   /// audio [usage] (default [RingtonePreviewUsage.alarm], so the preview follows
@@ -114,7 +114,7 @@ class FlutterRingtone {
 
   /// Stops the currently playing preview.
   ///
-  /// **MethodChannel:** `stopPreview` | Args: — | Returns: —
+  /// **MethodChannel:** `stopPreview` | Args: none | Returns: nothing
   ///
   /// **Details:** Stops current Ringtone. Call when disposing or navigating away;
   /// plugin also stops on activity detach.
