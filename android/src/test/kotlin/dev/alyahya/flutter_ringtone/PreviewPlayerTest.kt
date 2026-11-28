@@ -9,6 +9,8 @@ import java.io.IOException
 import java.util.concurrent.Executor
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /*
  * JVM unit tests for the MediaPlayer preview. MediaPlayer is a Mockito mock;
@@ -19,6 +21,7 @@ internal class PreviewPlayerTest {
     private class FakeSystemSound : PreviewPlayer.SystemSound {
         var plays = 0
         var stops = 0
+        override var isPlaying = false
         override fun play() { plays++ }
         override fun stop() { stops++ }
     }
@@ -42,15 +45,43 @@ internal class PreviewPlayerTest {
 
     private val backend = FakeBackend()
     private var replies = 0
-    private val player = PreviewPlayer(immediateHandler(), Executor { it.run() }, backend)
+    private val events = mutableListOf<Pair<String, String>>()
+    private val delayed = mutableListOf<Runnable>()
+    private var now = 0L
+    private val player = PreviewPlayer(
+        immediateHandler(),
+        Executor { it.run() },
+        backend,
+        onEvent = { state, uri -> events.add(state to uri) },
+        clock = { now },
+    )
 
+    // post runs right away; postDelayed waits for runDelayed().
     private fun immediateHandler(): Handler {
         val handler = Mockito.mock(Handler::class.java)
         Mockito.`when`(handler.post(Mockito.any())).thenAnswer {
             (it.arguments[0] as Runnable).run()
             true
         }
+        Mockito.`when`(handler.postDelayed(Mockito.any(), Mockito.anyLong())).thenAnswer {
+            delayed.add(it.arguments[0] as Runnable)
+            true
+        }
         return handler
+    }
+
+    private fun runDelayed(advanceMs: Long) {
+        now += advanceMs
+        val due = delayed.toList()
+        delayed.clear()
+        due.forEach { it.run() }
+    }
+
+    private fun startedPlayer(uri: String = "content://media/1"): MediaPlayer {
+        play(request(uri))
+        val mp = backend.players.last()
+        preparedListener(mp).onPrepared(mp)
+        return mp
     }
 
     private fun request(uri: String = "content://media/1", volume: Float = 1f) =
@@ -172,6 +203,92 @@ internal class PreviewPlayerTest {
         errorListener(mp).onError(mp, MediaPlayer.MEDIA_ERROR_SERVER_DIED, 0)
         Mockito.verify(mp).release()
         assertEquals(0, backend.system!!.plays)
+    }
+
+    @Test
+    fun events_reportStartAndCompletion() {
+        val mp = startedPlayer()
+        assertEquals(listOf("started" to "content://media/1"), events)
+        assertTrue(player.isPlaying)
+        completionListener(mp).onCompletion(mp)
+        assertEquals("completed" to "content://media/1", events.last())
+        assertFalse(player.isPlaying)
+    }
+
+    @Test
+    fun events_reportStop() {
+        startedPlayer()
+        player.stop()
+        assertEquals(listOf("started", "stopped"), events.map { it.first })
+        assertFalse(player.isPlaying)
+        // Stopping again sends nothing.
+        player.stop()
+        assertEquals(2, events.size)
+    }
+
+    @Test
+    fun events_aReplacedPreviewStopsBeforeTheNextStarts() {
+        startedPlayer("content://media/1")
+        startedPlayer("content://media/2")
+        assertEquals(
+            listOf(
+                "started" to "content://media/1",
+                "stopped" to "content://media/1",
+                "started" to "content://media/2",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun events_nothingIsReportedForAPreviewStoppedBeforeItStarted() {
+        play()
+        assertFalse(player.isPlaying)
+        player.stop()
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun events_anErrorWhilePlayingReportsStopped() {
+        val mp = startedPlayer()
+        errorListener(mp).onError(mp, MediaPlayer.MEDIA_ERROR_SERVER_DIED, 0)
+        assertEquals("stopped", events.last().first)
+    }
+
+    @Test
+    fun systemSound_reportsCompletionOnceItStopsPlaying() {
+        backend.sourceError = SecurityException("no access")
+        play()
+        val sound = backend.system!!
+        assertEquals(listOf("started"), events.map { it.first })
+        assertTrue(player.isPlaying)
+        sound.isPlaying = true
+        runDelayed(PreviewPlayer.SYSTEM_SOUND_POLL_MS)
+        assertEquals(1, events.size)
+        sound.isPlaying = false
+        runDelayed(PreviewPlayer.SYSTEM_SOUND_POLL_MS)
+        assertEquals("completed", events.last().first)
+        assertFalse(player.isPlaying)
+        assertTrue(delayed.isEmpty())
+    }
+
+    @Test
+    fun systemSound_waitsBeforeTrustingANotPlayingStart() {
+        // The system's remote player can report "not playing" right after play().
+        backend.sourceError = SecurityException("no access")
+        play()
+        runDelayed(PreviewPlayer.SYSTEM_SOUND_POLL_MS)
+        assertTrue(player.isPlaying)
+        runDelayed(PreviewPlayer.SYSTEM_SOUND_GRACE_MS)
+        assertEquals("completed", events.last().first)
+    }
+
+    @Test
+    fun previewEvent_carriesStateAndUri() {
+        assertEquals(
+            mapOf("state" to "started", "uri" to "content://x"),
+            FlutterRingtonePlugin.previewEvent("started", "content://x"),
+        )
     }
 
     @Test

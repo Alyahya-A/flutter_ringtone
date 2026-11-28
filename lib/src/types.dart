@@ -129,3 +129,42 @@ enum RingtonePreviewUsage {
   /// Media volume.
   media,
 }
+
+/// What happened to a preview, reported by [FlutterRingtone.previewEvents].
+enum RingtonePreviewState {
+  /// The sound started playing.
+  started,
+
+  /// The preview was stopped before the end: by [FlutterRingtone.stopPreview],
+  /// by a new [FlutterRingtone.playPreview], or by a playback error.
+  stopped,
+
+  /// The sound played to the end.
+  completed,
+}
+
+/// A preview state change, from [FlutterRingtone.previewEvents].
+class RingtonePreviewEvent {
+  /// Creates an event. The plugin builds these; tests and fakes can too.
+  const RingtonePreviewEvent({required this.state, required this.uri});
+
+  /// The new state.
+  final RingtonePreviewState state;
+
+  /// The uri the preview was started with.
+  final String uri;
+
+  @override
+  String toString() => 'RingtonePreviewEvent(state: ${state.name}, uri: $uri)';
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RingtonePreviewEvent &&
+          runtimeType == other.runtimeType &&
+          state == other.state &&
+          uri == other.uri;
+
+  @override
+  int get hashCode => Object.hash(state, uri);
+}

@@ -143,7 +143,100 @@ void main() {
     await Future.wait([first, second]).timeout(_previewTimeout);
     await FlutterRingtone.stopPreview();
   });
+
+  testWidgets('previewEvents and isPreviewPlaying follow start and stop',
+      (WidgetTester tester) async {
+    final uri = (await FlutterRingtone.getRingtones()).first.uri;
+    expect(await FlutterRingtone.isPreviewPlaying(), isFalse);
+
+    final events = <RingtonePreviewEvent>[];
+    final sub = FlutterRingtone.previewEvents.listen(events.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    await FlutterRingtone.playPreview(uri, volume: 0.1)
+        .timeout(_previewTimeout);
+    await _waitFor(() => events.isNotEmpty);
+    expect(
+      events.first,
+      RingtonePreviewEvent(state: RingtonePreviewState.started, uri: uri),
+    );
+    expect(await FlutterRingtone.isPreviewPlaying(), isTrue);
+
+    await FlutterRingtone.stopPreview();
+    await _waitFor(() => events.length >= 2);
+    expect(
+      events[1],
+      RingtonePreviewEvent(state: RingtonePreviewState.stopped, uri: uri),
+    );
+    expect(await FlutterRingtone.isPreviewPlaying(), isFalse);
+    await sub.cancel();
+  });
+
+  testWidgets('a new preview reports stopped for the old one first',
+      (WidgetTester tester) async {
+    final items = await FlutterRingtone.getRingtones();
+    final first = items.first.uri;
+    final second = items.last.uri;
+    final events = <RingtonePreviewEvent>[];
+    final sub = FlutterRingtone.previewEvents.listen(events.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    await FlutterRingtone.playPreview(first, volume: 0.1)
+        .timeout(_previewTimeout);
+    await FlutterRingtone.playPreview(second, volume: 0.1)
+        .timeout(_previewTimeout);
+    await _waitFor(() => events.length >= 3);
+    expect(events.take(3).toList(), [
+      RingtonePreviewEvent(state: RingtonePreviewState.started, uri: first),
+      RingtonePreviewEvent(state: RingtonePreviewState.stopped, uri: first),
+      RingtonePreviewEvent(state: RingtonePreviewState.started, uri: second),
+    ]);
+    await FlutterRingtone.stopPreview();
+    await sub.cancel();
+  });
+
+  // Notification sounds are a few seconds long.
+  testWidgets('previewEvents reports a sound that plays to the end',
+      (WidgetTester tester) async {
+    final sounds = await FlutterRingtone.getRingtones(
+      alarms: false,
+      ringtones: false,
+      notifications: true,
+    );
+    expect(sounds, isNotEmpty);
+    final uri = sounds.first.uri;
+    final events = <RingtonePreviewEvent>[];
+    final sub = FlutterRingtone.previewEvents.listen(events.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    await FlutterRingtone.playPreview(uri, volume: 0.1)
+        .timeout(_previewTimeout);
+    await _waitFor(
+      () => events.any((e) => e.state == RingtonePreviewState.completed),
+      timeout: const Duration(seconds: 40),
+    );
+    expect(
+      events.last,
+      RingtonePreviewEvent(state: RingtonePreviewState.completed, uri: uri),
+    );
+    expect(await FlutterRingtone.isPreviewPlaying(), isFalse);
+    await sub.cancel();
+  });
 }
 
 // A preview future must always complete; a hang fails the test instead.
 const _previewTimeout = Duration(seconds: 15);
+
+// Waits until [done] is true, checking every 100 ms; fails after [timeout].
+Future<void> _waitFor(
+  bool Function() done, {
+  Duration timeout = const Duration(seconds: 10),
+}) async {
+  final end = DateTime.now().add(timeout);
+  while (!done()) {
+    if (DateTime.now().isAfter(end)) {
+      fail('Timed out after $timeout');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+}

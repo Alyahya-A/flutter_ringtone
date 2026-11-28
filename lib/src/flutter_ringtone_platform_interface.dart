@@ -74,6 +74,19 @@ abstract class FlutterRingtonePlatform extends PlatformInterface {
   /// Stops the preview started by [playPreview], if one is playing.
   Future<void> stopPreview();
 
+  /// Whether a preview is playing right now.
+  ///
+  /// Completes with `false` on unsupported platforms. The default
+  /// implementation always returns `false`.
+  Future<bool> isPreviewPlaying() async => false;
+
+  /// A broadcast stream of preview state changes: started, stopped and
+  /// completed, each with the uri of the sound.
+  ///
+  /// Empty on unsupported platforms and in the default implementation.
+  Stream<RingtonePreviewEvent> get previewEvents =>
+      const Stream<RingtonePreviewEvent>.empty();
+
   /// Lists the system sounds of the selected kinds: [alarms], [ringtones]
   /// and [notifications].
   ///

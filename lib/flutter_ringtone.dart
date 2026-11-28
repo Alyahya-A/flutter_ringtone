@@ -135,6 +135,51 @@ class FlutterRingtone {
     return FlutterRingtonePlatform.instance.stopPreview();
   }
 
+  /// Whether a preview is playing right now.
+  ///
+  /// `true` from the moment a preview starts until it stops or completes.
+  /// Returns `false` on other platforms.
+  ///
+  /// **MethodChannel:** `isPreviewPlaying` | Args: none | Returns: `bool`
+  ///
+  /// **Sample:**
+  /// ```dart
+  /// if (await FlutterRingtone.isPreviewPlaying()) {
+  ///   await FlutterRingtone.stopPreview();
+  /// }
+  /// ```
+  static Future<bool> isPreviewPlaying() {
+    return FlutterRingtonePlatform.instance.isPreviewPlaying();
+  }
+
+  /// A broadcast stream of preview state changes, for updating the UI.
+  ///
+  /// Each [RingtonePreviewEvent] has the new [RingtonePreviewState] and the
+  /// uri the preview was started with:
+  /// - [RingtonePreviewState.started] when the sound starts playing.
+  /// - [RingtonePreviewState.stopped] when [stopPreview], a new
+  ///   [playPreview] or a playback error ends it early. Starting a new
+  ///   preview reports `stopped` for the old one first.
+  /// - [RingtonePreviewState.completed] when it plays to the end.
+  ///
+  /// A preview that cannot be played at all sends no event. Empty on other
+  /// platforms.
+  ///
+  /// **EventChannel:** `flutter_ringtone/preview_events` | Events:
+  /// `{state: String, uri: String}`
+  ///
+  /// **Sample:**
+  /// ```dart
+  /// final sub = FlutterRingtone.previewEvents.listen((event) {
+  ///   setState(() => playingUri =
+  ///       event.state == RingtonePreviewState.started ? event.uri : null);
+  /// });
+  /// // later: sub.cancel();
+  /// ```
+  static Stream<RingtonePreviewEvent> get previewEvents {
+    return FlutterRingtonePlatform.instance.previewEvents;
+  }
+
   /// Returns a list of system ringtones for building a custom picker UI.
   ///
   /// Deduplicated by URI, sorted by title. Returns an empty list on error or
