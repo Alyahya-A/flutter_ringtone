@@ -1,8 +1,11 @@
 // Integration test for flutter_ringtone plugin.
 //
-// Run on Android device/emulator for full functionality.
+// Run on an Android device or emulator:
+//   cd example && flutter test integration_test
 // On other platforms the plugin is not registered: pick/copy return null and
 // getRingtones returns [].
+
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -12,15 +15,55 @@ import 'package:flutter_ringtone/flutter_ringtone.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('getRingtones returns list', (WidgetTester tester) async {
+  testWidgets('getRingtones lists system sounds', (WidgetTester tester) async {
     final items = await FlutterRingtone.getRingtones(
-      alarms: false,
+      alarms: true,
       ringtones: true,
     );
-    expect(items, isA<List<RingtoneItem>>());
+    expect(items, isNotEmpty);
+    expect(items.first.uri, startsWith('content://'));
+    expect(items.first.title, isNotEmpty);
   });
 
-  testWidgets('stopPreview does not throw', (WidgetTester tester) async {
+  testWidgets('copyToStorage copies a system sound to a file',
+      (WidgetTester tester) async {
+    final items = await FlutterRingtone.getRingtones();
+    expect(items, isNotEmpty);
+
+    Object? error;
+    final path = await FlutterRingtone.copyToStorage(
+      items.first.uri,
+      fileName: 'integration_test_copy',
+      onError: (e, _) => error = e,
+    );
+    expect(error, isNull);
+    expect(path, isNotNull);
+
+    final file = File(path!);
+    expect(file.existsSync(), isTrue);
+    expect(file.lengthSync(), greaterThan(0));
+    expect(file.uri.pathSegments.last, startsWith('integration_test_copy.'));
+    file.deleteSync();
+  });
+
+  testWidgets('copyToStorage rejects a path as file name',
+      (WidgetTester tester) async {
+    final items = await FlutterRingtone.getRingtones();
+    Object? error;
+    final path = await FlutterRingtone.copyToStorage(
+      items.first.uri,
+      fileName: '../escape',
+      onError: (e, _) => error = e,
+    );
+    expect(path, isNull);
+    expect(error, isNotNull);
+  });
+
+  testWidgets('playPreview and stopPreview complete',
+      (WidgetTester tester) async {
+    final items = await FlutterRingtone.getRingtones();
+    await FlutterRingtone.playPreview(items.first.uri, volume: 0.1);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
     await FlutterRingtone.stopPreview();
   });
 }
