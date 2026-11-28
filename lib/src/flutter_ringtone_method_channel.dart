@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'flutter_ringtone_platform_interface.dart';
@@ -6,6 +7,10 @@ import 'types.dart';
 /// Method channel implementation of [FlutterRingtonePlatform].
 class MethodChannelFlutterRingtone extends FlutterRingtonePlatform {
   static const MethodChannel _channel = MethodChannel('flutter_ringtone');
+  static const EventChannel _previewEventChannel =
+      EventChannel('flutter_ringtone/preview_events');
+
+  Stream<RingtonePreviewEvent>? _previewEvents;
 
   @override
   Future<RingtoneResult?> pick({
@@ -89,6 +94,45 @@ class MethodChannelFlutterRingtone extends FlutterRingtonePlatform {
     } catch (_) {
       // No-op on unsupported platform
     }
+  }
+
+  @override
+  Future<bool> isPreviewPlaying() async {
+    try {
+      return await _channel.invokeMethod<bool>('isPreviewPlaying') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Stream<RingtonePreviewEvent> get previewEvents {
+    // The plugin only exists on Android. Elsewhere, listening to the event
+    // channel would report a missing plugin error.
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return const Stream<RingtonePreviewEvent>.empty();
+    }
+    return _previewEvents ??= _previewEventChannel
+        .receiveBroadcastStream()
+        .map(parsePreviewEvent)
+        .where((event) => event != null)
+        .cast<RingtonePreviewEvent>();
+  }
+
+  /// Parses one native event (`{state: String, uri: String}`). Returns `null`
+  /// for malformed events and states this version does not know.
+  @visibleForTesting
+  static RingtonePreviewEvent? parsePreviewEvent(Object? raw) {
+    if (raw is! Map<Object?, Object?>) return null;
+    final name = raw['state'];
+    final uri = raw['uri'];
+    if (name is! String || uri is! String) return null;
+    for (final state in RingtonePreviewState.values) {
+      if (state.name == name) {
+        return RingtonePreviewEvent(state: state, uri: uri);
+      }
+    }
+    return null;
   }
 
   @override

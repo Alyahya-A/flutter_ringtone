@@ -24,6 +24,7 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
   - [`FlutterRingtone.pick`](#flutterringtonepick)
   - [`FlutterRingtone.copyToStorage`](#flutterringtonecopytostorage)
   - [`FlutterRingtone.playPreview` / `stopPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview)
+  - [`FlutterRingtone.previewEvents` / `isPreviewPlaying`](#flutterringtonepreviewevents--flutterringtoneispreviewplaying)
   - [`FlutterRingtone.getRingtones`](#flutterringtonegetringtones)
 - [Data types](#data-types)
 - [Error handling](#error-handling)
@@ -44,6 +45,7 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
 | **Pick** | Opens Android’s native [`ACTION_RINGTONE_PICKER`](https://developer.android.com/reference/android/media/RingtoneManager#ACTION_RINGTONE_PICKER) UI. Returns a content `uri` and display `title`. |
 | **Copy to storage** | Copies from a `content://` URI into the app’s **internal** files directory (`files/ringtones/`) so you get a regular file path (e.g. for other APIs that need a path). |
 | **Preview** | Plays a ringtone by URI with `MediaPlayer`; stops any previous preview first. Plays on the alarm volume by default (`usage`), with an optional volume that works on every Android version. |
+| **Preview state** | `isPreviewPlaying()` and a `previewEvents` stream (started, stopped, completed) to keep your UI in sync. |
 | **List** | Enumerates system ringtones (alarms / ringtones / notifications) for building your own list UI. Deduplicated by URI, sorted by title. |
 
 ---
@@ -200,6 +202,37 @@ static Future<void> stopPreview()
 
 ---
 
+### `FlutterRingtone.previewEvents` / `FlutterRingtone.isPreviewPlaying`
+
+```dart
+static Stream<RingtonePreviewEvent> get previewEvents
+static Future<bool> isPreviewPlaying()
+```
+
+|  |  |
+| --- | --- |
+| **`previewEvents`** | A broadcast stream of [`RingtonePreviewEvent`](#ringtonepreviewevent)s: the new [`RingtonePreviewState`](#ringtonepreviewstate) and the `uri` the preview was started with. |
+| **`isPreviewPlaying`** | `true` from the moment a preview starts until it stops or completes. |
+| **Other platforms** | `previewEvents` is empty and `isPreviewPlaying` returns `false`. |
+
+| State | Sent when |
+| --- | --- |
+| `started` | The sound starts playing. |
+| `stopped` | `stopPreview`, a new `playPreview` or a playback error ends the preview early. A new preview reports `stopped` for the old one before its own `started`. |
+| `completed` | The sound played to the end. |
+
+A preview that cannot be played at all sends no event.
+
+```dart
+final sub = FlutterRingtone.previewEvents.listen((event) {
+  setState(() => playingUri =
+      event.state == RingtonePreviewState.started ? event.uri : null);
+});
+// In dispose(): sub.cancel();
+```
+
+---
+
 ### `FlutterRingtone.getRingtones`
 
 ```dart
@@ -247,6 +280,19 @@ Returned by [`getRingtones`](#flutterringtonegetringtones).
 
 Used by [`pick`](#flutterringtonepick). All fields are documented in the [pick](#flutterringtonepick) table above.
 
+### `RingtonePreviewEvent`
+
+Sent by [`previewEvents`](#flutterringtonepreviewevents--flutterringtoneispreviewplaying).
+
+| Field   | Type                    | Description                          |
+| ------- | ----------------------- | ------------------------------------ |
+| `state` | `RingtonePreviewState`  | The new state.                       |
+| `uri`   | `String`                | The uri the preview was started with. |
+
+### `RingtonePreviewState`
+
+`started`, `stopped` or `completed`; see [`previewEvents`](#flutterringtonepreviewevents--flutterringtoneispreviewplaying).
+
 ### `RingtonePreviewUsage`
 
 Used by [`playPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview): `alarm` (default), `ringtone`, `notification` or `media`: the volume slider the preview follows.
@@ -256,7 +302,7 @@ Used by [`playPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview)
 ## Error handling
 
 - **`pick`** and **`copyToStorage`** accept an optional **`onError`** callback. Channel or deserialization errors are passed there; the future still completes with **`null`**.
-- **`playPreview`** / **`stopPreview`** swallow errors on unsupported platforms.
+- **`playPreview`** / **`stopPreview`** / **`isPreviewPlaying`** swallow errors on unsupported platforms.
 - **`getRingtones`** returns **`[]`** on failure.
 
 Use `onError` for logging or analytics; use **`null` / empty list** for control flow.
@@ -272,6 +318,8 @@ The plugin implements Android only. On iOS, web and desktop it is not registered
 | `pick`                        | `null`          |
 | `copyToStorage`               | `null`          |
 | `playPreview` / `stopPreview` | No-op           |
+| `previewEvents`               | Empty stream    |
+| `isPreviewPlaying`            | `false`         |
 | `getRingtones`                | `[]`            |
 
 For sound picking on iOS, use a different package or platform channel.
@@ -306,7 +354,7 @@ The default implementation is `MethodChannelFlutterRingtone` (`lib/src/flutter_r
 
 - **Picker:** `Intent(RingtoneManager.ACTION_RINGTONE_PICKER)` with extras derived from [`RingtonePickerOptions`](#ringtonepickeroptions).
 - **Copy:** `ContentResolver.openInputStream(uri)` → `filesDir/ringtones/`.
-- **Preview:** `MediaPlayer` with `AudioAttributes` for the `usage`. The sound is opened on a background thread. Sounds the app cannot open itself fall back to the system `Ringtone`. The preview stops when the activity is detached.
+- **Preview:** `MediaPlayer` with `AudioAttributes` for the `usage`. The sound is opened on a background thread. Sounds the app cannot open itself fall back to the system `Ringtone`. The preview stops when the activity is detached. State changes go to Dart through the event channel `flutter_ringtone/preview_events`; for the system `Ringtone` fallback, which has no completion callback, the plugin checks `Ringtone.isPlaying` every 250 ms.
 - **List:** `RingtoneManager` cursor.
 - **Permissions:** Standard picker and reading system ringtones do not require extra manifest permissions for the flows above. If you use URIs or paths in ways that need storage permissions on older devices, that is **your app’s** policy, not this plugin’s default.
 

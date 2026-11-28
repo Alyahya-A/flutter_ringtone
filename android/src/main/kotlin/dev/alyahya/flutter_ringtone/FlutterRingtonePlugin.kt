@@ -11,12 +11,14 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
@@ -33,6 +35,10 @@ import java.util.concurrent.RejectedExecutionException
 class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     private lateinit var channel: MethodChannel
+    private var previewEventChannel: EventChannel? = null
+
+    // Set while Dart listens to FlutterRingtone.previewEvents.
+    private var previewEventSink: EventChannel.EventSink? = null
 
     // From the engine, so copy, list and preview also work with no activity,
     // for example on a background engine. Only pick needs an activity.
@@ -61,18 +67,38 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             mainHandler,
             Executors.newSingleThreadExecutor().also { previewExecutor = it },
             AndroidPreviewBackend(context),
+            onEvent = { state, uri -> sendPreviewEvent(state, uri) },
         ).also { previewPlayer = it }
+
+    // Called on the main thread, as EventSink requires.
+    private fun sendPreviewEvent(state: String, uri: String) {
+        previewEventSink?.success(previewEvent(state, uri))
+    }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         appContext = binding.applicationContext
         channel = MethodChannel(binding.binaryMessenger, "flutter_ringtone")
         channel.setMethodCallHandler(this)
+        previewEventChannel = EventChannel(binding.binaryMessenger, PREVIEW_EVENTS_CHANNEL).also {
+            it.setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    previewEventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    previewEventSink = null
+                }
+            })
+        }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
         stopCurrentPreview()
         previewPlayer = null
+        previewEventChannel?.setStreamHandler(null)
+        previewEventChannel = null
+        previewEventSink = null
         appContext = null
         ioExecutor?.shutdown()
         ioExecutor = null
@@ -136,6 +162,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             "copyRingtoneToStorage" -> copyRingtoneToStorage(call, result)
             "playPreview" -> playPreview(call, result)
             "stopPreview" -> stopPreview(result)
+            "isPreviewPlaying" -> result.success(previewPlayer?.isPlaying == true)
             "getRingtones" -> getRingtones(call, result)
             else -> result.notImplemented()
         }
@@ -415,6 +442,9 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     companion object {
         private const val PICK_RINGTONE_REQUEST = 9001
 
+        /** Event channel for preview state changes (FlutterRingtone.previewEvents). */
+        internal const val PREVIEW_EVENTS_CHANNEL = "flutter_ringtone/preview_events"
+
         private val AUDIO_EXTENSIONS = setOf(
             "mp3", "ogg", "oga", "opus", "m4a", "m4r", "aac", "flac", "wav", "amr",
             "mid", "midi", "mka", "3gp",
@@ -464,6 +494,10 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         internal fun ringtoneItem(id: Long, uri: String, title: String): Map<String, Any> =
             mapOf("id" to id, "uri" to uri, "title" to title)
 
+        /** One preview event for Dart: the new state and the sound's uri. */
+        internal fun previewEvent(state: String, uri: String): Map<String, Any> =
+            mapOf("state" to state, "uri" to uri)
+
         /** The preview volume from Dart, kept between 0 and 1 (1 when missing). */
         internal fun previewVolume(volume: Double?): Float {
             val value = volume?.toFloat() ?: return 1f
@@ -506,15 +540,26 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
  * which plays it from the system process like earlier versions of the plugin.
  *
  * Every method runs on the main thread. Sounds are opened on [executor];
- * MediaPlayer callbacks arrive on the main looper.
+ * MediaPlayer callbacks arrive on the main looper. [onEvent] gets the state
+ * changes (see [State]) with the uri of the sound, on the main thread.
+ * [clock] is in milliseconds (uptime), replaced in unit tests.
  */
 internal class PreviewPlayer(
     private val mainHandler: Handler,
     private val executor: Executor,
     private val backend: Backend,
+    private val onEvent: (state: String, uri: String) -> Unit = { _, _ -> },
+    private val clock: () -> Long = { SystemClock.uptimeMillis() },
 ) {
     /** What to play: [volume] from 0 to 1, [usage] an AudioAttributes usage. */
     internal data class Request(val uri: String, val volume: Float, val usage: Int)
+
+    /** The state names sent to Dart, matching RingtonePreviewState. */
+    internal object State {
+        const val STARTED = "started"
+        const val STOPPED = "stopped"
+        const val COMPLETED = "completed"
+    }
 
     /** The Android side, swapped for fakes in unit tests. */
     internal interface Backend {
@@ -531,6 +576,7 @@ internal class PreviewPlayer(
     internal interface SystemSound {
         fun play()
         fun stop()
+        val isPlaying: Boolean
     }
 
     private class Session(val request: Request, var done: (() -> Unit)?) {
@@ -548,6 +594,10 @@ internal class PreviewPlayer(
 
     private var session: Session? = null
 
+    /** Whether a preview is playing right now. */
+    val isPlaying: Boolean
+        get() = session?.started == true
+
     /**
      * Stops the current preview and plays [request]. [done] runs once: when
      * the sound plays, or when it cannot be played, is replaced or is stopped.
@@ -561,7 +611,7 @@ internal class PreviewPlayer(
 
     /** Stops the current preview, if any. */
     fun stop() {
-        session?.let { end(it) }
+        session?.let { end(it, State.STOPPED) }
     }
 
     private fun open(s: Session, systemOnly: Boolean) {
@@ -590,7 +640,7 @@ internal class PreviewPlayer(
                 mainHandler.post { onOpened(s, opened, system) }
             }
         } catch (e: RejectedExecutionException) {
-            end(s)
+            end(s, State.STOPPED)
         }
     }
 
@@ -608,13 +658,14 @@ internal class PreviewPlayer(
                 s.system = system
                 try {
                     system.play()
-                    s.started = true
-                    s.reply()
                 } catch (e: Exception) {
-                    end(s)
+                    end(s, State.STOPPED)
+                    return
                 }
+                started(s)
+                watchSystemSound(s, system, clock())
             }
-            else -> end(s)
+            else -> end(s, State.STOPPED)
         }
     }
 
@@ -628,15 +679,14 @@ internal class PreviewPlayer(
                 fallBack(s)
                 return@setOnPreparedListener
             }
-            s.started = true
-            s.reply()
+            started(s)
         }
         player.setOnCompletionListener {
-            if (s === session) end(s)
+            if (s === session) end(s, State.COMPLETED)
         }
         player.setOnErrorListener { _, _, _ ->
             if (s === session) {
-                if (s.started) end(s) else fallBack(s)
+                if (s.started) end(s, State.STOPPED) else fallBack(s)
             }
             true
         }
@@ -648,24 +698,57 @@ internal class PreviewPlayer(
         }
     }
 
+    private fun started(s: Session) {
+        s.started = true
+        onEvent(State.STARTED, s.request.uri)
+        s.reply()
+    }
+
+    // The system Ringtone has no completion callback: check it while it plays.
+    // Its remote player can report "not playing" for a moment right after
+    // play(), so a stop only counts once it was seen playing, or after a grace
+    // period.
+    private fun watchSystemSound(s: Session, system: SystemSound, since: Long) {
+        var seenPlaying = false
+        val check = object : Runnable {
+            override fun run() {
+                if (s !== session || s.system !== system) return
+                val playing = runCatching { system.isPlaying }.getOrDefault(false)
+                if (playing) seenPlaying = true
+                val graceOver = clock() - since >= SYSTEM_SOUND_GRACE_MS
+                if (!playing && (seenPlaying || graceOver)) {
+                    end(s, State.COMPLETED)
+                } else {
+                    mainHandler.postDelayed(this, SYSTEM_SOUND_POLL_MS)
+                }
+            }
+        }
+        mainHandler.postDelayed(check, SYSTEM_SOUND_POLL_MS)
+    }
+
     // MediaPlayer could not play the sound: try the system Ringtone once.
     private fun fallBack(s: Session) {
         s.player?.let { release(it) }
         s.player = null
         if (s.triedSystem) {
-            end(s)
+            end(s, State.STOPPED)
         } else {
             s.triedSystem = true
             open(s, systemOnly = true)
         }
     }
 
-    private fun end(s: Session) {
+    // Ends a session. [state] is reported only if the sound had started.
+    private fun end(s: Session, state: String) {
         s.player?.let { release(it) }
         s.player = null
         s.system?.let { runCatching { it.stop() } }
         s.system = null
         if (session === s) session = null
+        if (s.started) {
+            s.started = false
+            onEvent(state, s.request.uri)
+        }
         s.reply()
     }
 
@@ -674,6 +757,11 @@ internal class PreviewPlayer(
         runCatching { player.setOnCompletionListener(null) }
         runCatching { player.setOnErrorListener(null) }
         runCatching { player.release() }
+    }
+
+    internal companion object {
+        const val SYSTEM_SOUND_POLL_MS = 250L
+        const val SYSTEM_SOUND_GRACE_MS = 2000L
     }
 }
 
@@ -713,6 +801,8 @@ internal class AndroidPreviewBackend(private val context: Context) : PreviewPlay
         return object : PreviewPlayer.SystemSound {
             override fun play() = ringtone.play()
             override fun stop() = ringtone.stop()
+            override val isPlaying: Boolean
+                get() = ringtone.isPlaying
         }
     }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_ringtone/flutter_ringtone.dart';
 
@@ -30,14 +32,32 @@ class _DemoPageState extends State<DemoPage> {
   String? _savedPath;
   List<RingtoneItem> _items = [];
   bool _loadingList = false;
+  bool _listNotifications = false;
   double _volume = 0.6;
   RingtonePreviewUsage _usage = RingtonePreviewUsage.alarm;
 
   Future<void> _preview(String uri) =>
       FlutterRingtone.playPreview(uri, volume: _volume, usage: _usage);
 
+  StreamSubscription<RingtonePreviewEvent>? _previewSub;
+  RingtonePreviewEvent? _lastEvent;
+  bool? _isPlaying;
+
+  // The uri that is playing now, from previewEvents.
+  String? get _playingUri =>
+      _lastEvent?.state == RingtonePreviewState.started ? _lastEvent!.uri : null;
+
+  @override
+  void initState() {
+    super.initState();
+    _previewSub = FlutterRingtone.previewEvents.listen((event) {
+      if (mounted) setState(() => _lastEvent = event);
+    });
+  }
+
   @override
   void dispose() {
+    _previewSub?.cancel();
     FlutterRingtone.stopPreview();
     super.dispose();
   }
@@ -116,6 +136,10 @@ class _DemoPageState extends State<DemoPage> {
                 'Plays the sound at a URI with the volume and stream below '
                 '(rows in the getRingtones list use them too). Stop when '
                 'leaving the screen (dispose calls stopPreview here).',
+            footer: [
+              'previewEvents → ${_lastEvent == null ? '(none yet)' : '${_lastEvent!.state.name} ${_lastEvent!.uri}'}',
+              if (_isPlaying != null) 'isPreviewPlaying() → $_isPlaying',
+            ].join('\n'),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -157,6 +181,14 @@ class _DemoPageState extends State<DemoPage> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: () async {
+                    final playing = await FlutterRingtone.isPreviewPlaying();
+                    if (mounted) setState(() => _isPlaying = playing);
+                  },
+                  child: const Text('isPreviewPlaying()'),
+                ),
               ],
             ),
           ),
@@ -178,24 +210,41 @@ class _DemoPageState extends State<DemoPage> {
                       final item = _items[i];
                       return ListTile(
                         dense: true,
+                        leading: Icon(item.uri == _playingUri ? Icons.volume_up : Icons.music_note_outlined, size: 20),
                         title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                         onTap: () => _preview(item.uri),
                       );
                     },
                   ),
-            child: FilledButton.tonal(
-              onPressed: _loadingList
-                  ? null
-                  : () async {
-                      setState(() => _loadingList = true);
-                      final list = await FlutterRingtone.getRingtones(alarms: true, ringtones: true);
-                      if (!mounted) return;
-                      setState(() {
-                        _items = list;
-                        _loadingList = false;
-                      });
-                    },
-              child: _loadingList ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Run getRingtones()'),
+            child: Row(
+              children: [
+                FilterChip(
+                  label: const Text('notifications'),
+                  selected: _listNotifications,
+                  onSelected: (v) => setState(() => _listNotifications = v),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: _loadingList
+                        ? null
+                        : () async {
+                            setState(() => _loadingList = true);
+                            final list = await FlutterRingtone.getRingtones(
+                              alarms: true,
+                              ringtones: true,
+                              notifications: _listNotifications,
+                            );
+                            if (!mounted) return;
+                            setState(() {
+                              _items = list;
+                              _loadingList = false;
+                            });
+                          },
+                    child: _loadingList ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Run getRingtones()'),
+                  ),
+                ),
+              ],
             ),
           ),
           if (_items.length > 12)

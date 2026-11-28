@@ -154,6 +154,78 @@ void main() {
     });
   });
 
+  group('isPreviewPlaying', () {
+    test('returns what the platform reports', () async {
+      respond = (call) => call.method == 'isPreviewPlaying' ? true : null;
+      expect(await platform.isPreviewPlaying(), isTrue);
+      expect(calls.single.method, 'isPreviewPlaying');
+    });
+
+    test('returns false when the channel fails', () async {
+      respond = (_) => throw PlatformException(code: 'boom');
+      expect(await platform.isPreviewPlaying(), isFalse);
+    });
+  });
+
+  group('previewEvents', () {
+    const events = EventChannel('flutter_ringtone/preview_events');
+
+    void sendEvents(List<Object?> sent) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockStreamHandler(
+        events,
+        MockStreamHandler.inline(onListen: (arguments, sink) {
+          for (final event in sent) {
+            sink.success(event);
+          }
+          sink.endOfStream();
+        }),
+      );
+    }
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockStreamHandler(events, null);
+    });
+
+    test('parses state events and skips unknown ones', () async {
+      sendEvents(<Object?>[
+        <String, Object>{'state': 'started', 'uri': 'content://a'},
+        <String, Object>{'state': 'rewinding', 'uri': 'content://a'},
+        'not a map',
+        <String, Object>{'state': 'stopped', 'uri': 'content://a'},
+        <String, Object>{'state': 'completed', 'uri': 'content://b'},
+      ]);
+      final received =
+          await MethodChannelFlutterRingtone().previewEvents.toList();
+      expect(received, const [
+        RingtonePreviewEvent(
+          state: RingtonePreviewState.started,
+          uri: 'content://a',
+        ),
+        RingtonePreviewEvent(
+          state: RingtonePreviewState.stopped,
+          uri: 'content://a',
+        ),
+        RingtonePreviewEvent(
+          state: RingtonePreviewState.completed,
+          uri: 'content://b',
+        ),
+      ]);
+    });
+
+    test('is a broadcast stream', () {
+      expect(MethodChannelFlutterRingtone().previewEvents.isBroadcast, isTrue);
+    });
+
+    test('parsePreviewEvent rejects malformed events', () {
+      final parse = MethodChannelFlutterRingtone.parsePreviewEvent;
+      expect(parse(null), isNull);
+      expect(parse(<String, Object>{'state': 'started'}), isNull);
+      expect(parse(<String, Object>{'state': 1, 'uri': 'x'}), isNull);
+    });
+  });
+
   group('getRingtones', () {
     test('returns an empty list', () async {
       expect(await platform.getRingtones(), isEmpty);

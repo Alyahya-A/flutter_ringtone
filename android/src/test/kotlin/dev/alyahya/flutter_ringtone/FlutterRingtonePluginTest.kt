@@ -148,6 +148,11 @@ internal class FlutterRingtonePluginTest {
     }
 
     @Test
+    fun isPreviewPlaying_withoutAPreview_isFalse() {
+        Mockito.verify(call("isPreviewPlaying")).success(false)
+    }
+
+    @Test
     fun getRingtones_withoutEngine_returnsEmptyList() {
         Mockito.verify(call("getRingtones", emptyMap())).success(emptyList<Map<String, Any>>())
     }
