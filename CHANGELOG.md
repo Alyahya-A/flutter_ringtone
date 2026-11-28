@@ -1,8 +1,9 @@
-## Unreleased
+## 1.0.2
 
 * `getRingtones` sends the full 64-bit MediaStore id instead of truncating it to 32 bits.
 * `copyToStorage`, `getRingtones` and `playPreview` work without an attached activity, for example on a background engine. Only `pick` needs an open screen.
 * `copyToStorage` keeps the source file's extension, and uses Android's `MimeTypeMap` for less common formats. Before, a sound whose type was not found was named `.mp3`.
+* README: documents what `copyToStorage` reports when a sound cannot be read, and the pick screenshot shows the Pixel and Samsung pickers.
 
 ## 1.0.1
 
