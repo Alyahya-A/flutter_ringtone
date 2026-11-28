@@ -51,13 +51,11 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           working-directory: example
-          # Installs the same APK 5 times streamed (adb's default) and 5 times
-          # with --no-streaming, each with a 2 minute limit, and logs timings.
+          # Repeats Flutter's sequence 8 times: uninstall, two parallel
+          # force-stops, then install with a 2 minute limit. Logs timings.
           script: |
             mkdir -p ../diag
-            adb version > ../diag/adb.txt
-            for i in 1 2 3 4 5; do s=$(date +%s); timeout 120 adb install -r -t build/app/outputs/flutter-apk/app-debug.apk > /dev/null 2>&1; r=$?; echo "streamed try $i: exit $r in $(( $(date +%s) - s ))s" >> ../diag/installs.txt; done
-            for i in 1 2 3 4 5; do s=$(date +%s); timeout 120 adb install --no-streaming -r -t build/app/outputs/flutter-apk/app-debug.apk > /dev/null 2>&1; r=$?; echo "no-streaming try $i: exit $r in $(( $(date +%s) - s ))s" >> ../diag/installs.txt; done
+            for i in 1 2 3 4 5 6 7 8; do adb uninstall dev.alyahya.flutter_ringtone_example > /dev/null 2>&1; s=$(date +%s); adb shell am force-stop dev.alyahya.flutter_ringtone_example & adb shell am force-stop dev.alyahya.flutter_ringtone_example & timeout 120 adb install -t -r build/app/outputs/flutter-apk/app-debug.apk > /dev/null 2>&1; r=$?; wait; echo "flutter-like try $i: exit $r in $(( $(date +%s) - s ))s" >> ../diag/installs.txt; done
             cat ../diag/installs.txt
 
       - name: Keep the logs
