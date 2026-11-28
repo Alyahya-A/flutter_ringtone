@@ -29,6 +29,10 @@ import java.util.concurrent.Executors
 class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     private lateinit var channel: MethodChannel
+
+    // From the engine, so copy, list and preview also work with no activity,
+    // for example on a background engine. Only pick needs an activity.
+    private var appContext: Context? = null
     private var activity: Activity? = null
     private var activityBinding: ActivityPluginBinding? = null
     private var pendingPickResult: Result? = null
@@ -45,15 +49,20 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         ioExecutor ?: Executors.newSingleThreadExecutor().also { ioExecutor = it }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        appContext = binding.applicationContext
         channel = MethodChannel(binding.binaryMessenger, "flutter_ringtone")
         channel.setMethodCallHandler(this)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
+        stopCurrentRingtone()
+        appContext = null
         ioExecutor?.shutdown()
         ioExecutor = null
     }
+
+    private fun context(): Context? = appContext ?: activity?.applicationContext
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding.activity
@@ -204,9 +213,9 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     // Ringtone.getTitle exists since API 1, so every supported version gets a title.
     private fun getRingtoneTitle(uri: Uri): String? {
-        val act = activity ?: return null
+        val context = context() ?: return null
         return try {
-            RingtoneManager.getRingtone(act, uri)?.getTitle(act)
+            RingtoneManager.getRingtone(context, uri)?.getTitle(context)
         } catch (e: Exception) {
             null
         }
@@ -224,11 +233,10 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             return
         }
 
-        val act = activity ?: run {
+        val context = context() ?: run {
             result.success(null)
             return
         }
-        val context = act.applicationContext
 
         io().execute {
             var outFile: File? = null
@@ -291,8 +299,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     }
 
     private fun playPreview(call: MethodCall, result: Result) {
-        val act = activity
-        if (act == null) {
+        val context = context() ?: run {
             result.success(null)
             return
         }
@@ -312,7 +319,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         try {
             stopCurrentRingtone()
             val uri = Uri.parse(uriStr)
-            val ringtone = RingtoneManager.getRingtone(act, uri) ?: run {
+            val ringtone = RingtoneManager.getRingtone(context, uri) ?: run {
                 result.success(null)
                 return
             }
@@ -350,8 +357,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     }
 
     private fun getRingtones(call: MethodCall, result: Result) {
-        val act = activity
-        if (act == null) {
+        val context = context() ?: run {
             result.success(emptyList<Map<String, Any>>())
             return
         }
@@ -370,7 +376,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             // Built from an Activity, RingtoneManager uses managed queries the
             // activity requeries on restart, which throws once the cursor is
             // closed. The application context gives a plain cursor we own.
-            val manager = RingtoneManager(act.applicationContext)
+            val manager = RingtoneManager(context)
             manager.setType(type)
             val cursor = manager.cursor ?: run {
                 result.success(emptyList<Map<String, Any>>())
