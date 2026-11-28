@@ -1,0 +1,41 @@
+# Contributing
+
+Thanks for helping improve `flutter_ringtone`. Planned work is in [ROADMAP.md](ROADMAP.md), and bugs and ideas go to the [issue tracker](https://github.com/alyahya-a/flutter_ringtone/issues).
+
+## Branches
+
+`main` is protected: every change goes through a pull request. Name your branch like this:
+
+```
+<type>/<issue-number>-<short-description>
+<type>/<short-description>          (when there is no issue)
+```
+
+- **type:** `feature`, `fix`, `docs` or `chore`
+- **issue number:** optional, the GitHub issue the branch solves
+- **short description:** lowercase words joined by hyphens
+
+| Good | Not accepted |
+| --- | --- |
+| `feature/7-picker-widget` | `my-branch` (no type) |
+| `fix/12-default-sound-copy` | `Fix/12-Copy` (uppercase) |
+| `docs/roadmap` | `feature/my_branch` (underscore) |
+| `chore/kotlin-builtin` | `feature/12` (no description) |
+
+A check on every pull request rejects branch names that do not follow this pattern.
+
+## Pull requests
+
+1. Branch from `main` using the naming above.
+2. Keep commits short and to the point, e.g. `fix: copy default sound on Android 16`.
+3. Make sure these pass locally:
+   ```bash
+   flutter analyze
+   flutter test
+   ```
+4. Open the pull request against `main`. Resolve all review conversations before merging.
+5. Pull requests are merged with **squash**, so each one becomes a single commit on `main`.
+
+## Releases
+
+Releases are published to pub.dev by pushing a version tag (`v1.2.3`) that matches `version:` in `pubspec.yaml`. Only the maintainer creates release tags.

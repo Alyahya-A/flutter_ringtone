@@ -1,0 +1,27 @@
+# Fails a pull request whose branch name does not follow the convention:
+#   <type>/<issue-number>-<short-desc>   or   <type>/<short-desc>
+# Types: feature, fix, docs, chore. Lowercase words joined by hyphens.
+# Examples: feature/7-picker-widget, fix/12-default-sound-copy, docs/roadmap
+name: Branch name
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  branch-name:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check branch name
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          pattern='^(feature|fix|docs|chore)/([0-9]+-)?[a-z][a-z0-9]*(-[a-z0-9]+)*$'
+          if [[ "$BRANCH" =~ $pattern ]]; then
+            echo "Branch name OK: $BRANCH"
+          else
+            echo "::error::Branch '$BRANCH' does not match <type>/<issue>-<short-desc>. Types: feature, fix, docs, chore. Example: fix/12-default-sound-copy"
+            exit 1
+          fi
