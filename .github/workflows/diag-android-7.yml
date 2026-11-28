@@ -51,14 +51,14 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           working-directory: example
+          # Installs the same APK 5 times streamed (adb's default) and 5 times
+          # with --no-streaming, each with a 2 minute limit, and logs timings.
           script: |
             mkdir -p ../diag
-            adb shell settings get global verifier_verify_adb_installs > ../diag/settings.txt; adb shell settings get global package_verifier_enable >> ../diag/settings.txt; adb shell df /data >> ../diag/settings.txt; ls -la build/app/outputs/flutter-apk >> ../diag/settings.txt
-            nohup adb logcat -v time > ../diag/logcat.txt 2>&1 &
-            for i in $(seq 1 60); do n=$(adb shell content query --uri content://media/internal/audio/media --projection _id | grep -c Row); [ "$n" -gt 0 ] && break; sleep 5; done; echo "System sounds indexed: $n"
-            date -u > ../diag/started.txt; timeout 600 flutter test integration_test -d emulator-5554 -v > ../diag/flutter.txt 2>&1; echo "exit $?" > ../diag/exit.txt; date -u >> ../diag/exit.txt
-            adb shell ps > ../diag/ps.txt; adb shell dumpsys activity processes | head -80 > ../diag/processes.txt; adb logcat -d -b events -v time | tail -300 > ../diag/events.txt
-            cat ../diag/exit.txt
+            adb version > ../diag/adb.txt
+            for i in 1 2 3 4 5; do s=$(date +%s); timeout 120 adb install -r -t build/app/outputs/flutter-apk/app-debug.apk > /dev/null 2>&1; r=$?; echo "streamed try $i: exit $r in $(( $(date +%s) - s ))s" >> ../diag/installs.txt; done
+            for i in 1 2 3 4 5; do s=$(date +%s); timeout 120 adb install --no-streaming -r -t build/app/outputs/flutter-apk/app-debug.apk > /dev/null 2>&1; r=$?; echo "no-streaming try $i: exit $r in $(( $(date +%s) - s ))s" >> ../diag/installs.txt; done
+            cat ../diag/installs.txt
 
       - name: Keep the logs
         if: always()
