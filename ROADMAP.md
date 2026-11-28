@@ -23,7 +23,7 @@ What is planned for `flutter_ringtone`, grouped into milestones. Milestones are 
 | Preview state (`isPlaying`, events) | 🔜 M3 | 🔜 | 🔜 M7 |
 | Looping preview | 🔜 M3 | 🔜 | 🔜 M7 |
 | Pause, resume and seek | 🔜 M3 | 🔜 | 🔜 M7 |
-| Volume on Android 8.1 and older | 🔜 M3 | 🔜 | n/a |
+| Volume on Android 8.1 and older | M3 (next release) | ✅ | n/a |
 | Play app assets and files | 🔜 M3 | 🔜 | 🔜 M7 |
 | Vibration with the preview (opt-in) | 🔜 M3 | 🔜 | 🔜 M7 (fixed pattern only) |
 | Sound details (duration, type, size) | 🔜 M4 | 🔜 | 🔜 M7 |
@@ -75,7 +75,7 @@ Previews move from Android's `Ringtone` class to `MediaPlayer`, which unlocks th
 - [ ] ✨ Preview state: `isPlaying` and a stream that reports when a preview starts, pauses and stops.
 - [ ] ✨ Looping preview (handy for alarm-style previews).
 - [ ] ✨ Pause, resume and seek, plus a position stream for progress bars.
-- [ ] ✨ Volume control on Android 8.1 and older (today volume is applied on API 28+ only).
+- [x] ✨ Volume control on Android 8.1 and older (previews now play with `MediaPlayer`).
 - [ ] ✨ Play app assets (`asset:///…`) and files (e.g. the result of `copyToStorage`) with the same preview API.
 - [ ] ✨ Optional vibration with the preview (pattern support). Opt-in, because it adds the `VIBRATE` permission to the app's manifest.
 
