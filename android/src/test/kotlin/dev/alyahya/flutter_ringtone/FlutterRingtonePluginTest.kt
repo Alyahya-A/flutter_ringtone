@@ -67,6 +67,15 @@ internal class FlutterRingtonePluginTest {
     }
 
     @Test
+    fun ringtoneItem_keepsTheFull64BitId() {
+        val id = 5_000_000_000L
+        val item = FlutterRingtonePlugin.ringtoneItem(id, "content://media/1", "Alarm")
+        assertEquals(id, item["id"])
+        assertEquals("content://media/1", item["uri"])
+        assertEquals("Alarm", item["title"])
+    }
+
+    @Test
     fun playPreview_withoutActivity_completes() {
         Mockito.verify(call("playPreview", mapOf("uri" to "content://x"))).success(null)
     }

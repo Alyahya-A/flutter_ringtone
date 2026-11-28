@@ -47,7 +47,7 @@ class RingtoneItem {
     required this.title,
   });
 
-  /// MediaStore cursor `_ID` column (row ID).
+  /// MediaStore cursor `_ID` column (row ID), a 64-bit value.
   final int id;
 
   /// Content URI.

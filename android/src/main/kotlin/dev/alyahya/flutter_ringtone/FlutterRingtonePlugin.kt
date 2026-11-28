@@ -382,11 +382,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
                     val id = cursor.getLong(RingtoneManager.ID_COLUMN_INDEX)
                     val title = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX) ?: "Unknown"
-                    items.add(mapOf(
-                        "id" to id.toInt(),
-                        "uri" to uri,
-                        "title" to title
-                    ))
+                    items.add(ringtoneItem(id, uri, title))
                 }
             } finally {
                 cursor.close()
@@ -403,6 +399,13 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         private const val PICK_RINGTONE_REQUEST = 9001
 
         private val AUDIO_EXTENSIONS = setOf("mp3", "ogg", "m4a", "aac", "flac", "wav", "amr")
+
+        /**
+         * One getRingtones row for Dart. The id stays a Long: MediaStore row ids
+         * are 64-bit, and the codec sends a Long as a Dart int without loss.
+         */
+        internal fun ringtoneItem(id: Long, uri: String, title: String): Map<String, Any> =
+            mapOf("id" to id, "uri" to uri, "title" to title)
 
         /**
          * The file name to write, without extension: a trailing audio extension
