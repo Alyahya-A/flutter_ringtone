@@ -102,7 +102,9 @@ class FlutterRingtone {
   ///
   /// Android only; a no-op on other platforms.
   ///
-  /// **MethodChannel:** `playPreview` | Args: `{uri: String, volume: double, usage: String, loop: bool}` | Returns: nothing
+  /// **MethodChannel:** `playPreview` | Args: `{uri: String, volume: double,`
+  /// `usage: String, loop: bool, vibrate: bool, vibrationPattern: List<int>?}`
+  /// (pattern in milliseconds) | Returns: nothing
   ///
   /// **Details:** Stops the previous preview before starting the new one, and
   /// plays with Android's `MediaPlayer` on the audio [usage] (default
@@ -116,24 +118,35 @@ class FlutterRingtone {
   /// [stopPreview] (or a new preview) ends it, and never reports
   /// [RingtonePreviewState.completed]. Handy for alarm-style previews.
   ///
+  /// With [vibrate] set, the phone vibrates while the sound plays, with
+  /// [vibrationPattern] (wait, vibrate, wait, vibrate, ... repeated; default
+  /// [RingtonePreviewOptions.defaultVibrationPattern]). Vibration stops when
+  /// the preview pauses, stops or completes. **The app must declare the
+  /// `VIBRATE` permission** in its own `AndroidManifest.xml`; the plugin does
+  /// not. Without it, [vibrate] is silently ignored and the sound still plays.
+  ///
   /// The future completes once the sound starts playing, or when it cannot
   /// be played. It never throws.
   ///
   /// **Sample:**
   /// ```dart
   /// await FlutterRingtone.playPreview(uri, volume: 0.5);
-  /// await FlutterRingtone.playPreview(alarmUri, loop: true);
+  /// await FlutterRingtone.playPreview(alarmUri, loop: true, vibrate: true);
   /// ```
   static Future<void> playPreview(
     String uri, {
     double volume = 1.0,
     RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
     bool loop = false,
+    bool vibrate = false,
+    List<Duration>? vibrationPattern,
   }) {
     final options = RingtonePreviewOptions(
       volume: volume,
       usage: usage,
       loop: loop,
+      vibrate: vibrate,
+      vibrationPattern: vibrationPattern,
     );
     final platform = FlutterRingtonePlatform.instance;
     // Platforms and test fakes written for 1.0 only override playPreview.

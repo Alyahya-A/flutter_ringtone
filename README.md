@@ -86,7 +86,7 @@ Run:
 flutter pub get
 ```
 
-No extra AndroidManifest entries or `MainActivity` edits are required for the documented APIs.
+No extra AndroidManifest entries or `MainActivity` edits are required for the documented APIs. Only the opt-in [vibration](#vibration) of previews needs the `VIBRATE` permission in your app's manifest.
 
 ---
 
@@ -194,6 +194,8 @@ static Future<void> playPreview(
   double volume = 1.0,
   RingtonePreviewUsage usage = RingtonePreviewUsage.alarm,
   bool loop = false,
+  bool vibrate = false,
+  List<Duration>? vibrationPattern,
 })
 static Future<void> stopPreview()
 ```
@@ -204,8 +206,35 @@ static Future<void> stopPreview()
 | **`playPreview`** | Stops any previous preview, then plays the sound for `uri` with the audio **`usage`** (default **alarm**, so it follows the alarm volume slider). The future completes once the sound starts, or when it cannot be played. |
 | **`volume`** | From `0.0` to `1.0`, relative to the device volume of the `usage` stream. Works on every Android version (`MediaPlayer.setVolume`). A sound the app cannot open itself (for example a custom ringtone in shared storage) is played by the system `Ringtone` instead, where `volume` needs Android 9 (API 28) or newer. |
 | **`loop`** | When `true`, the sound plays again from the start until `stopPreview` or a new preview ends it, and never reports `completed`. Handy for alarm-style previews. Default `false`. |
+| **`vibrate`** | When `true`, the phone vibrates while the sound plays, and stops when the preview pauses, stops or completes. Needs the `VIBRATE` permission in **your app's** manifest (see [Vibration](#vibration)); without it, `vibrate` is silently ignored. Default `false`. |
+| **`vibrationPattern`** | Wait, vibrate, wait, vibrate, ... repeated while the sound plays. Default `RingtonePreviewOptions.defaultVibrationPattern` (vibrate 800 ms, pause 800 ms). |
 | **`stopPreview`** | Stops the current preview. The Android plugin also stops playback when the activity is detached. |
 | **Other platforms** | No-ops. |
+
+#### Vibration
+
+The plugin does not declare any permission, so vibration is opt-in. To use `vibrate: true`, add the `VIBRATE` permission to your app's `android/app/src/main/AndroidManifest.xml` (it is a normal permission: no runtime prompt):
+
+```xml
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <application ...>
+```
+
+The plugin checks for it each time a preview starts. Without it, `vibrate` is ignored and the sound plays as usual, so the same code works in apps with and without the permission. The vibration uses the preview's `usage`, so it follows the matching system setting (for example alarm vibration), and phones without a vibrator ignore it.
+
+```dart
+await FlutterRingtone.playPreview(
+  alarmUri,
+  loop: true,
+  vibrate: true,
+  vibrationPattern: const [
+    Duration.zero,
+    Duration(milliseconds: 500),
+    Duration(milliseconds: 300),
+  ],
+);
+```
 
 ---
 
@@ -370,7 +399,7 @@ Sent by [`previewPositions`](#flutterringtonepausepreview--resumepreview--seekpr
 
 ### `RingtonePreviewOptions`
 
-The options of a preview (`volume`, `usage`, `loop`), passed to `FlutterRingtonePlatform.playPreviewWithOptions`. Apps use the named arguments of [`playPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview) instead; this class matters only for custom platform implementations.
+The options of a preview (`volume`, `usage`, `loop`, `vibrate`, `vibrationPattern`), passed to `FlutterRingtonePlatform.playPreviewWithOptions`. Apps use the named arguments of [`playPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview) instead; this class matters only for custom platform implementations.
 
 ### `RingtonePreviewUsage`
 
@@ -440,6 +469,7 @@ The default implementation is `MethodChannelFlutterRingtone` (`lib/src/flutter_r
 - **Copy:** `ContentResolver.openInputStream(uri)` → `filesDir/ringtones/`.
 - **Preview:** `MediaPlayer` with `AudioAttributes` for the `usage`. The sound is opened on a background thread. Sounds the app cannot open itself fall back to the system `Ringtone`. The preview stops when the activity is detached. State changes go to Dart through the event channel `flutter_ringtone/preview_events`; for the system `Ringtone` fallback, which has no completion callback, the plugin checks `Ringtone.isPlaying` every 250 ms. Assets are read straight from the APK (audio files are stored uncompressed); a compressed asset is copied to `cacheDir/flutter_ringtone_assets/` first. Assets and files that cannot be opened play nothing (no system `Ringtone` fallback). Looping uses `MediaPlayer.setLooping`; the fallback restarts the sound when it ends. Positions go through the event channel `flutter_ringtone/preview_position`, only while Dart listens.
 - **List:** `RingtoneManager` cursor.
+- **Vibration:** `Vibrator` (`VibratorManager` on Android 12+) with a repeating waveform. The plugin's manifest is empty; it checks at runtime whether the app holds `VIBRATE`.
 - **Permissions:** Standard picker and reading system ringtones do not require extra manifest permissions for the flows above. If you use URIs or paths in ways that need storage permissions on older devices, that is **your app’s** policy, not this plugin’s default.
 
 ---

@@ -101,6 +101,10 @@ class MethodChannelFlutterRingtone extends FlutterRingtonePlatform {
           'volume': options.volume,
           'usage': options.usage.name,
           'loop': options.loop,
+          'vibrate': options.vibrate,
+          'vibrationPattern': options.vibrationPattern
+              ?.map((d) => d.inMilliseconds)
+              .toList(),
         },
       );
     } catch (_) {

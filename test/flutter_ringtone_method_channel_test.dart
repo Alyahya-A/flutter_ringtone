@@ -135,6 +135,8 @@ void main() {
         'volume': 1.0,
         'usage': 'alarm',
         'loop': false,
+        'vibrate': false,
+        'vibrationPattern': null,
       });
     });
 
@@ -148,6 +150,23 @@ void main() {
         await platform.playPreview(uri);
         expect((calls.single.arguments as Map<Object?, Object?>)['uri'], uri);
       }
+    });
+
+    test('forwards vibration in milliseconds', () async {
+      await platform.playPreviewWithOptions(
+        'content://test',
+        options: const RingtonePreviewOptions(
+          vibrate: true,
+          vibrationPattern: [
+            Duration.zero,
+            Duration(milliseconds: 250),
+            Duration(seconds: 1),
+          ],
+        ),
+      );
+      final args = calls.single.arguments as Map<Object?, Object?>;
+      expect(args['vibrate'], true);
+      expect(args['vibrationPattern'], [0, 250, 1000]);
     });
 
     test('forwards loop', () async {
