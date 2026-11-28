@@ -3,6 +3,8 @@
 /// Pick-only; call [FlutterRingtone.copyToStorage] separately if you need a
 /// local file path.
 class RingtoneResult {
+  /// Creates a picker result. The plugin builds these; tests and fakes can
+  /// too.
   const RingtoneResult({
     required this.uri,
     required this.title,
@@ -38,6 +40,7 @@ class RingtoneResult {
 
 /// Item returned by [FlutterRingtone.getRingtones] for building a custom picker UI.
 class RingtoneItem {
+  /// Creates a list item. The plugin builds these; tests and fakes can too.
   const RingtoneItem({
     required this.id,
     required this.uri,
@@ -71,6 +74,8 @@ class RingtoneItem {
 
 /// Options for the native ringtone picker intent.
 class RingtonePickerOptions {
+  /// Creates picker options. By default the picker shows alarms and
+  /// ringtones, with the *Default* entry and without *Silent*.
   const RingtonePickerOptions({
     this.includeAlarms = true,
     this.includeRingtones = true,
