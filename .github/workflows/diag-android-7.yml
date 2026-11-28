@@ -47,16 +47,16 @@ jobs:
         with:
           api-level: 24
           arch: x86_64
-          target: google_apis
+          target: default
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           working-directory: example
-          # Repeats Flutter's sequence 8 times: uninstall, two parallel
-          # force-stops, then install with a 2 minute limit. Logs timings.
+          # The real test run, on the AOSP image (no Google Play services).
           script: |
             mkdir -p ../diag
-            for i in 1 2 3 4 5 6 7 8; do adb uninstall dev.alyahya.flutter_ringtone_example > /dev/null 2>&1; s=$(date +%s); adb shell am force-stop dev.alyahya.flutter_ringtone_example & adb shell am force-stop dev.alyahya.flutter_ringtone_example & timeout 120 adb install -t -r build/app/outputs/flutter-apk/app-debug.apk > /dev/null 2>&1; r=$?; wait; echo "flutter-like try $i: exit $r in $(( $(date +%s) - s ))s" >> ../diag/installs.txt; done
-            cat ../diag/installs.txt
+            for i in $(seq 1 60); do n=$(adb shell content query --uri content://media/internal/audio/media --projection _id | grep -c Row); [ "$n" -gt 0 ] && break; sleep 5; done; echo "System sounds indexed: $n" > ../diag/sounds.txt
+            s=$(date +%s); timeout 600 flutter test integration_test -d emulator-5554 > ../diag/flutter.txt 2>&1; echo "exit $? in $(( $(date +%s) - s ))s" > ../diag/exit.txt
+            cat ../diag/sounds.txt ../diag/exit.txt
 
       - name: Keep the logs
         if: always()
