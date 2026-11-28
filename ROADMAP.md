@@ -51,13 +51,13 @@ What is planned for `flutter_ringtone`, grouped into milestones. Milestones are 
 
 ---
 
-## Milestone 1: maintenance
+## Milestone 1: maintenance (done, ships in 1.0.1)
 
-- [ ] 🔧 Move the Android build to Flutter's **built-in Kotlin** setup (pub.dev flags the current Kotlin plugin setup as legacy; it may affect scoring later).
-- [ ] 🔧 CI on every push and pull request: `flutter analyze`, Dart tests, Kotlin unit tests.
-- [ ] 📚 Add doc comments to `FlutterRingtonePlatform` and its methods.
-- [ ] 📚 Publish the README screenshot row and refreshed badges to pub.dev.
-- [ ] 🔧 First release through the GitHub Actions workflow, to prove the automated pipeline.
+- [x] 🔧 Move the Android build to Flutter's **built-in Kotlin** setup (pub.dev flags the current Kotlin plugin setup as legacy; it may affect scoring later).
+- [x] 🔧 CI on every push and pull request: `flutter analyze`, Dart tests, Kotlin unit tests.
+- [x] 📚 Add doc comments to `FlutterRingtonePlatform` and its methods.
+- [x] 📚 Publish the README screenshot row and refreshed badges to pub.dev.
+- [x] 🔧 First release through the GitHub Actions workflow, to prove the automated pipeline.
 
 ## Milestone 2: reliability
 
