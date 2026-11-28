@@ -20,7 +20,7 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
   - [`FlutterRingtone.getRingtones`](#flutterringtonegetringtones)
 - [Data types](#data-types)
 - [Error handling](#error-handling)
-- [iOS behavior](#ios-behavior)
+- [Other platforms](#other-platforms)
 - [Testing](#testing)
 - [Android implementation notes](#android-implementation-notes)
 - [Example app](#example-app)
@@ -45,7 +45,7 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
 | Platform | Behavior |
 | --- | --- |
 | **Android** | Full implementation (picker, copy, preview, list). |
-| **iOS** | Stub: [`pick`](#flutterringtonepick) → `null`; [`getRingtones`](#flutterringtonegetringtones) → `[]`; preview/stop are no-ops. Use only if you want a single import across platforms and handle iOS separately. |
+| **Others (iOS, web, desktop)** | Not supported. The plugin is not registered there, and calls return safely: see [Other platforms](#other-platforms). |
 
 ---
 
@@ -124,7 +124,7 @@ Opens the **native** ringtone picker.
 |             |                                                                           |
 | ----------- | ------------------------------------------------------------------------- |
 | **Returns** | [`RingtoneResult`](#ringtoneresult) with `uri`, `title` and `isDefault` on success. |
-| **`null`**  | User cancelled, failure, no activity, or **non-Android** (e.g. iOS stub). |
+| **`null`**  | User cancelled, failure (including devices without a ringtone picker), no activity, or **non-Android**. |
 
 **`RingtonePickerOptions`** (see [Data types](#ringtonepickeroptions)) map to Android extras:
 
@@ -160,9 +160,11 @@ static Future<String?> copyToStorage(
 |                |                                                                                                                        |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **`uri`**      | Typically a `content://` string from [`pick`](#flutterringtonepick) or [`getRingtones`](#flutterringtonegetringtones). |
-| **`fileName`** | Optional base name **without extension**. If omitted, a generated name is used.                                        |
+| **`fileName`** | Optional base name. A trailing audio extension (`alarm.mp3`) is dropped, since the real one comes from the MIME type. Names containing `/` or `\` are rejected. If omitted, a generated name is used. |
 | **Returns**    | Absolute path under the app’s **internal** storage: `getFilesDir()/ringtones/<fileName>.<ext>`.                        |
 | **`null`**     | Failure (the reason is passed to `onError`, and no partial file is left behind) or non-Android.                        |
+
+The copy runs on a background thread, so large files do not block the UI.
 
 **Extension** is inferred from the content resolver MIME type (e.g. `audio/mpeg` → `.mp3`, OGG/M4A/WAV when detected; default `.mp3`).
 
@@ -183,7 +185,7 @@ static Future<void> stopPreview()
 | --- | --- |
 | **`playPreview`** | Stops any previous preview, then plays the ringtone for `uri` with the audio **`usage`** (default **alarm**, so it follows the alarm volume slider). **`volume`** is applied on **API 28+** (`Ringtone.setVolume`); older APIs use the stream volume. |
 | **`stopPreview`** | Stops the current preview. The Android plugin also stops playback when the activity is detached. |
-| **iOS** | Invocations are effectively no-ops (channel may not implement the behavior). |
+| **Other platforms** | No-ops. |
 
 ---
 
@@ -204,7 +206,7 @@ Returns a list of [`RingtoneItem`](#ringtoneitem) entries from `RingtoneManager`
 - **Sorted** alphabetically by `title`.
 - **`id`** comes from the provider cursor (`RingtoneManager` / `MediaStore`-style `_ID` column).
 
-On error or iOS, returns an **empty list** (not an exception from the method channel layer).
+On error or on other platforms, returns an **empty list** (not an exception from the method channel layer).
 
 ---
 
@@ -250,18 +252,18 @@ Use `onError` for logging or analytics; use **`null` / empty list** for control 
 
 ---
 
-## iOS behavior
+## Other platforms
 
-The iOS implementation is a **stub** so the app can compile and call the same API surface:
+The plugin implements Android only. On iOS, web and desktop it is not registered, so the method channel has no handler; the Dart API catches that and returns safely:
 
-| API                           | iOS    |
-| ----------------------------- | ------ |
-| `pick`                        | `null` |
-| `copyToStorage`               | `null` |
-| `playPreview` / `stopPreview` | No-op  |
-| `getRingtones`                | `[]`   |
+| API                           | Other platforms |
+| ----------------------------- | --------------- |
+| `pick`                        | `null`          |
+| `copyToStorage`               | `null`          |
+| `playPreview` / `stopPreview` | No-op           |
+| `getRingtones`                | `[]`            |
 
-For real iOS sound picking, use a different package or platform channel.
+For sound picking on iOS, use a different package or platform channel.
 
 ---
 

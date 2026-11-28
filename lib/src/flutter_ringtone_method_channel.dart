@@ -78,7 +78,7 @@ class MethodChannelFlutterRingtone extends FlutterRingtonePlatform {
         },
       );
     } catch (_) {
-      // No-op on unsupported platform (e.g. iOS)
+      // No-op on unsupported platforms (the plugin is Android-only)
     }
   }
 

@@ -61,7 +61,8 @@ class FlutterRingtone {
   /// `null` on failure.
   ///
   /// **MethodChannel:** `copyRingtoneToStorage` | Args: `{uri: String, fileName: String?}`
-  /// (fileName null → auto-generate) | Returns: `String` (path) or `null`
+  /// (fileName null → auto-generate; a trailing audio extension is dropped and
+  /// names with `/` or `\` are rejected) | Returns: `String` (path) or `null`
   ///
   /// **Details:** Detects MIME → maps to extension (mp3, ogg, m4a, wav). Writes to
   /// `filesDir/ringtones/<fileName>.<ext>`. On error: returns null, calls [onError] if provided.
@@ -89,7 +90,7 @@ class FlutterRingtone {
 
   /// Plays a preview of the ringtone at the given URI.
   ///
-  /// Android only. No-op on iOS. Volume control requires API 28+.
+  /// Android only; a no-op on other platforms. Volume control requires API 28+.
   ///
   /// **MethodChannel:** `playPreview` | Args: `{uri: String, volume: double}` | Returns: —
   ///
@@ -128,7 +129,8 @@ class FlutterRingtone {
 
   /// Returns a list of system ringtones for building a custom picker UI.
   ///
-  /// Deduplicated by URI, sorted by title. Returns empty list on iOS or error.
+  /// Deduplicated by URI, sorted by title. Returns an empty list on error or
+  /// on platforms other than Android.
   ///
   /// **MethodChannel:** `getRingtones` | Args: `{alarms: bool, ringtones: bool, notifications: bool}` |
   /// Returns: `List<{id: int, uri: String, title: String}>`

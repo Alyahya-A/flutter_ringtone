@@ -19,6 +19,8 @@ import io.flutter.plugin.common.MethodChannel.Result
 import io.flutter.plugin.common.PluginRegistry.ActivityResultListener
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
@@ -32,6 +34,12 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     private var currentRingtone: Ringtone? = null
 
+    // File copies run off the main thread so large files cannot freeze the UI.
+    private var ioExecutor: ExecutorService? = null
+
+    private fun io(): ExecutorService =
+        ioExecutor ?: Executors.newSingleThreadExecutor().also { ioExecutor = it }
+
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(binding.binaryMessenger, "flutter_ringtone")
         channel.setMethodCallHandler(this)
@@ -39,6 +47,8 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
+        ioExecutor?.shutdown()
+        ioExecutor = null
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
@@ -139,7 +149,14 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         }
 
         pendingPickResult = result
-        act.startActivityForResult(intent, PICK_RINGTONE_REQUEST)
+        try {
+            act.startActivityForResult(intent, PICK_RINGTONE_REQUEST)
+        } catch (e: Exception) {
+            // No picker on this device (e.g. some Android TV builds). Do not
+            // keep the result pending, or the next pick would reply to it twice.
+            pendingPickResult = null
+            result.error("picker_unavailable", e.message ?: e.javaClass.simpleName, null)
+        }
     }
 
     private fun handlePickResult(resultCode: Int, data: Intent?) {
@@ -186,55 +203,63 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         val act = activity ?: return null
         return try {
             RingtoneManager.getRingtone(act, uri)?.getTitle(act)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             null
         }
     }
 
     private fun copyRingtoneToStorage(call: MethodCall, result: Result) {
-        val act = activity ?: run {
-            result.success(null)
-            return
-        }
-
         val uriStr = call.argument<String>("uri") ?: run {
             result.error("invalid_argument", "uri is required", null)
             return
         }
         val fileName = call.argument<String>("fileName")
+        val requestedBaseName = fileName?.let { baseNameFor(it) }
+        if (fileName != null && requestedBaseName == null) {
+            result.error("invalid_argument", "fileName must be a plain name without '/' or '\\'", null)
+            return
+        }
 
-        var outFile: File? = null
-        try {
-            val uri = Uri.parse(uriStr)
-            val contentResolver = act.contentResolver
+        val act = activity ?: run {
+            result.success(null)
+            return
+        }
+        val context = act.applicationContext
 
-            val mimeType = contentResolver.getType(uri) ?: "audio/mpeg"
-            val ext = mimeToExt(mimeType)
+        io().execute {
+            var outFile: File? = null
+            try {
+                val uri = Uri.parse(uriStr)
+                val contentResolver = context.contentResolver
 
-            val baseName = fileName ?: "ringtone_${Math.abs(uri.hashCode())}_${System.currentTimeMillis()}"
-            val ringtonesDir = File(act.filesDir, "ringtones")
-            if (!ringtonesDir.exists()) {
-                ringtonesDir.mkdirs()
-            }
+                val mimeType = contentResolver.getType(uri) ?: "audio/mpeg"
+                val ext = mimeToExt(mimeType)
 
-            val target = File(ringtonesDir, "$baseName.$ext")
-            outFile = target
-            val input = contentResolver.openInputStream(uri)
-            if (input == null) {
-                result.error("copy_failed", "Could not open $uriStr for reading", null)
-                return
-            }
-            input.use { stream ->
-                FileOutputStream(target).use { output ->
-                    stream.copyTo(output)
+                val baseName = requestedBaseName
+                    ?: "ringtone_${Math.abs(uri.hashCode())}_${System.currentTimeMillis()}"
+                val ringtonesDir = File(context.filesDir, "ringtones")
+                if (!ringtonesDir.exists()) {
+                    ringtonesDir.mkdirs()
                 }
+
+                val target = File(ringtonesDir, "$baseName.$ext")
+                outFile = target
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw java.io.IOException("Could not open $uriStr for reading")
+                input.use { stream ->
+                    FileOutputStream(target).use { output ->
+                        stream.copyTo(output)
+                    }
+                }
+                val path = target.absolutePath
+                mainHandler.post { result.success(path) }
+            } catch (e: Exception) {
+                // Never leave a partial file behind: callers must not get a path
+                // to something that cannot be played.
+                outFile?.let { runCatching { it.delete() } }
+                val message = e.message ?: e.javaClass.simpleName
+                mainHandler.post { result.error("copy_failed", message, null) }
             }
-            result.success(target.absolutePath)
-        } catch (e: Exception) {
-            // Never leave a partial file behind: callers must not get a path
-            // to something that cannot be played.
-            outFile?.let { runCatching { it.delete() } }
-            result.error("copy_failed", e.message ?: e.javaClass.simpleName, null)
         }
     }
 
@@ -287,7 +312,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             }
             currentRingtone = ringtone
             ringtone.play()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // Preview is best-effort.
         }
         result.success(null)
@@ -296,7 +321,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private fun stopCurrentRingtone() {
         try {
             currentRingtone?.stop()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // Ignore
         }
         currentRingtone = null
@@ -365,5 +390,25 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     companion object {
         private const val PICK_RINGTONE_REQUEST = 9001
+
+        private val AUDIO_EXTENSIONS = setOf("mp3", "ogg", "m4a", "aac", "flac", "wav", "amr")
+
+        /**
+         * The file name to write, without extension: a trailing audio extension
+         * is dropped (the real one comes from the MIME type). Returns null for
+         * names that would leave the ringtones folder or are empty.
+         */
+        internal fun baseNameFor(fileName: String): String? {
+            val name = fileName.trim()
+            if (name.contains('/') || name.contains('\\')) return null
+            val dot = name.lastIndexOf('.')
+            val base = if (dot > 0 && name.substring(dot + 1).lowercase() in AUDIO_EXTENSIONS) {
+                name.substring(0, dot)
+            } else {
+                name
+            }
+            if (base.isEmpty() || base == "." || base == "..") return null
+            return base
+        }
     }
 }

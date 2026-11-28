@@ -1,7 +1,8 @@
 // Integration test for flutter_ringtone plugin.
 //
 // Run on Android device/emulator for full functionality.
-// On iOS, pick/copy return null, getRingtones returns [].
+// On other platforms the plugin is not registered: pick/copy return null and
+// getRingtones returns [].
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
