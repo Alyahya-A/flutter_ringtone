@@ -53,7 +53,7 @@ void main() {
 
   test('pick delegates to platform', () async {
     final mock = MockFlutterRingtonePlatform();
-    FlutterRingtonePlatform.setPlatformInstance(mock);
+    FlutterRingtonePlatform.instance = mock;
 
     final result = await FlutterRingtone.pick();
     expect(result, isNotNull);
@@ -64,7 +64,7 @@ void main() {
 
   test('playPreview defaults to the alarm usage', () async {
     final mock = MockFlutterRingtonePlatform();
-    FlutterRingtonePlatform.setPlatformInstance(mock);
+    FlutterRingtonePlatform.instance = mock;
 
     await FlutterRingtone.playPreview('content://test');
     expect(mock.lastUsage, RingtonePreviewUsage.alarm);

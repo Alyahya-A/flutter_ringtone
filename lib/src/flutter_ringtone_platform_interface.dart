@@ -19,11 +19,6 @@ abstract class FlutterRingtonePlatform extends PlatformInterface {
     _instance = instance;
   }
 
-  /// Sets the platform instance. Used for testing.
-  static void setPlatformInstance(FlutterRingtonePlatform instance) {
-    _instance = instance;
-  }
-
   Future<RingtoneResult?> pick({
     RingtonePickerOptions options = const RingtonePickerOptions(),
     void Function(Object error, StackTrace stackTrace)? onError,

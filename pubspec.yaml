@@ -1,6 +1,6 @@
 name: flutter_ringtone
 description: "Android-only Flutter plugin: native ringtone picker, copy to storage, preview, and list. No setup, no permissions."
-version: 1.0.1
+version: 1.0.0
 homepage: https://github.com/alyahya-a/flutter_ringtone
 repository: https://github.com/alyahya-a/flutter_ringtone
 issue_tracker: https://github.com/alyahya-a/flutter_ringtone/issues
@@ -13,8 +13,8 @@ topics:
   - audio
 
 environment:
-  sdk: ^3.11.1
-  flutter: '>=3.3.0'
+  sdk: ^3.5.0
+  flutter: ">=3.24.0"
 
 dependencies:
   flutter:

@@ -28,7 +28,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private var pendingPickResult: Result? = null
     private var pickActivityResultListener: ActivityResultListener? = null
 
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     private var currentRingtone: Ringtone? = null
 
@@ -325,7 +325,10 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         if (type == 0) type = RingtoneManager.TYPE_RINGTONE
 
         try {
-            val manager = RingtoneManager(act)
+            // Built from an Activity, RingtoneManager uses managed queries the
+            // activity requeries on restart, which throws once the cursor is
+            // closed. The application context gives a plain cursor we own.
+            val manager = RingtoneManager(act.applicationContext)
             manager.setType(type)
             val cursor = manager.cursor ?: run {
                 result.success(emptyList<Map<String, Any>>())
@@ -335,20 +338,23 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             val seenUris = mutableSetOf<String>()
             val items = mutableListOf<Map<String, Any>>()
 
-            while (cursor.moveToNext()) {
-                val uri = manager.getRingtoneUri(cursor.position)?.toString() ?: continue
-                if (uri in seenUris) continue
-                seenUris.add(uri)
+            try {
+                while (cursor.moveToNext()) {
+                    val uri = manager.getRingtoneUri(cursor.position)?.toString() ?: continue
+                    if (uri in seenUris) continue
+                    seenUris.add(uri)
 
-                val id = cursor.getLong(RingtoneManager.ID_COLUMN_INDEX)
-                val title = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX) ?: "Unknown"
-                items.add(mapOf(
-                    "id" to id.toInt(),
-                    "uri" to uri,
-                    "title" to title
-                ))
+                    val id = cursor.getLong(RingtoneManager.ID_COLUMN_INDEX)
+                    val title = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX) ?: "Unknown"
+                    items.add(mapOf(
+                        "id" to id.toInt(),
+                        "uri" to uri,
+                        "title" to title
+                    ))
+                }
+            } finally {
+                cursor.close()
             }
-            cursor.close()
 
             items.sortBy { it["title"] as String }
             result.success(items)

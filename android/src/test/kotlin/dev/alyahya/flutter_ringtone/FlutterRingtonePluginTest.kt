@@ -6,22 +6,46 @@ import org.mockito.Mockito
 import kotlin.test.Test
 
 /*
- * This demonstrates a simple unit test of the Kotlin portion of this plugin's implementation.
+ * JVM unit tests for the paths that need no Android runtime: with no activity
+ * attached, every call must still complete instead of hanging the Dart future.
  *
- * Once you have built the plugin's example app, you can run these tests from the command
- * line by running `./gradlew testDebugUnitTest` in the `example/android/` directory, or
- * you can run them directly from IDEs that support JUnit such as Android Studio.
+ * Run from example/android: ./gradlew :flutter_ringtone:testDebugUnitTest
  */
-
 internal class FlutterRingtonePluginTest {
+
+    private fun call(method: String, args: Map<String, Any?>? = null): MethodChannel.Result {
+        val result = Mockito.mock(MethodChannel.Result::class.java)
+        FlutterRingtonePlugin().onMethodCall(MethodCall(method, args), result)
+        return result
+    }
+
     @Test
-    fun onMethodCall_getPlatformVersion_returnsExpectedValue() {
-        val plugin = FlutterRingtonePlugin()
+    fun unknownMethod_isNotImplemented() {
+        Mockito.verify(call("nope")).notImplemented()
+    }
 
-        val call = MethodCall("getPlatformVersion", null)
-        val mockResult: MethodChannel.Result = Mockito.mock(MethodChannel.Result::class.java)
-        plugin.onMethodCall(call, mockResult)
+    @Test
+    fun pickRingtone_withoutActivity_returnsNull() {
+        Mockito.verify(call("pickRingtone", emptyMap())).success(null)
+    }
 
-        Mockito.verify(mockResult).success("Android " + android.os.Build.VERSION.RELEASE)
+    @Test
+    fun copyRingtoneToStorage_withoutActivity_returnsNull() {
+        Mockito.verify(call("copyRingtoneToStorage", mapOf("uri" to "content://x"))).success(null)
+    }
+
+    @Test
+    fun playPreview_withoutActivity_completes() {
+        Mockito.verify(call("playPreview", mapOf("uri" to "content://x"))).success(null)
+    }
+
+    @Test
+    fun stopPreview_completes() {
+        Mockito.verify(call("stopPreview")).success(null)
+    }
+
+    @Test
+    fun getRingtones_withoutActivity_returnsEmptyList() {
+        Mockito.verify(call("getRingtones", emptyMap())).success(emptyList<Map<String, Any>>())
     }
 }

@@ -1,6 +1,6 @@
 # flutter_ringtone
 
-[![Pub Version](https://img.shields.io/pub/v/flutter_ringtone?label=pub&logo=dart)](https://pub.dev/packages/flutter_ringtone) [![Pub Points](https://img.shields.io/pub/points/flutter_ringtone)](https://pub.dev/packages/flutter_ringtone/score) [![Pub Likes](https://img.shields.io/pub/likes/flutter_ringtone)](https://pub.dev/packages/flutter_ringtone/score) [![Pub Popularity](https://img.shields.io/pub/popularity/flutter_ringtone)](https://pub.dev/packages/flutter_ringtone/score) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Flutter](https://img.shields.io/badge/Flutter-%3E%3D3.3.0-02569B?logo=flutter)](https://flutter.dev) [![Dart](https://img.shields.io/badge/Dart-%5E3.11.1-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![Pub Version](https://img.shields.io/pub/v/flutter_ringtone?label=pub&logo=dart)](https://pub.dev/packages/flutter_ringtone) [![Pub Points](https://img.shields.io/pub/points/flutter_ringtone)](https://pub.dev/packages/flutter_ringtone/score) [![Pub Likes](https://img.shields.io/pub/likes/flutter_ringtone)](https://pub.dev/packages/flutter_ringtone/score) [![Pub Downloads](https://img.shields.io/pub/dm/flutter_ringtone)](https://pub.dev/packages/flutter_ringtone/score) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Flutter](https://img.shields.io/badge/Flutter-%3E%3D3.24.0-02569B?logo=flutter)](https://flutter.dev) [![Dart](https://img.shields.io/badge/Dart-%5E3.5.0-0175C2?logo=dart&logoColor=white)](https://dart.dev)
 
 Android-focused Flutter plugin for the **system ringtone picker**, **copying** ringtones to app storage, **preview playback**, and **listing** system sounds for a custom UI. **No Gradle changes and no manifest permissions** are required for the default flows.
 
@@ -51,8 +51,8 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
 
 ## Requirements
 
-- **Dart SDK:** `^3.11.1` (see `pubspec.yaml`).
-- **Flutter:** `>=3.3.0`.
+- **Dart SDK:** `^3.5.0` (see `pubspec.yaml`).
+- **Flutter:** `>=3.24.0`.
 - **Android `minSdk`:** **21** (declared in the plugin’s `android/build.gradle.kts`).
 
 ---
@@ -63,7 +63,7 @@ Add the package to `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_ringtone: ^1.0.1
+  flutter_ringtone: ^1.0.0
 ```
 
 Run:
@@ -143,7 +143,7 @@ At least one of the three “include” types should be `true` in practice; if a
 **Notes**
 
 - Pick returns a **content URI** (`content://...`). For a **file path**, call [`copyToStorage`](#flutterringtonecopytostorage) afterward.
-- On Android, the plugin uses `startActivityForResult` with a fixed request code and completes the Dart future when the activity returns. If you see rare resume glitches in debug, ensure you are on a recent plugin version (result completion is deferred to the next main-loop turn on the native side).
+- On Android, the plugin uses `startActivityForResult` with a fixed request code and completes the Dart future when the activity returns. Starting a new `pick` while one is open completes the first with `null`.
 
 ---
 
@@ -267,12 +267,22 @@ For real iOS sound picking, use a different package or platform channel.
 
 ## Testing
 
-Override the platform for unit tests:
+Swap in a fake platform for unit tests. Mix in `MockPlatformInterfaceMixin` (from `plugin_platform_interface`) so the token check accepts it:
 
 ```dart
 import 'package:flutter_ringtone/flutter_ringtone.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
-// FlutterRingtonePlatform.setPlatformInstance(fakePlatform);
+class FakeRingtonePlatform extends Fake
+    with MockPlatformInterfaceMixin
+    implements FlutterRingtonePlatform {
+  // override the methods your test uses
+}
+
+void main() {
+  setUp(() => FlutterRingtonePlatform.instance = FakeRingtonePlatform());
+}
 ```
 
 The default implementation is `MethodChannelFlutterRingtone` (`lib/src/flutter_ringtone_method_channel.dart`). See `test/flutter_ringtone_method_channel_test.dart` in this repo.

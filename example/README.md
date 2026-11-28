@@ -1,17 +1,32 @@
-# flutter_ringtone_example
+# flutter_ringtone example
 
-Demonstrates how to use the flutter_ringtone plugin.
+A one-screen Android app that exercises every `flutter_ringtone` API: pick, copy to storage, preview and list. See [`lib/main.dart`](lib/main.dart) for the full demo.
 
-## Getting Started
+```dart
+import 'package:flutter_ringtone/flutter_ringtone.dart';
 
-This project is a starting point for a Flutter application.
+Future<void> pickAndSave() async {
+  final picked = await FlutterRingtone.pick(
+    options: const RingtonePickerOptions(title: 'Alarm sound'),
+  );
+  if (picked == null) return; // cancelled
 
-A few resources to get you started if this is your first Flutter project:
+  final path = await FlutterRingtone.copyToStorage(picked.uri, fileName: 'alarm');
+  print('${picked.title} saved to $path');
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+  await FlutterRingtone.playPreview(picked.uri, volume: 0.5);
+}
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Future<void> listSounds() async {
+  final items = await FlutterRingtone.getRingtones(alarms: true, ringtones: true);
+  for (final item in items) {
+    print('${item.title}: ${item.uri}');
+  }
+}
+```
+
+Run it on an Android device or emulator:
+
+```bash
+flutter run
+```
