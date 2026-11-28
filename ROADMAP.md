@@ -18,7 +18,7 @@ What is planned for `flutter_ringtone`, grouped into milestones. Milestones are 
 | **Preview a sound** (`playPreview` / `stopPreview`) | released | ✅ | 🔜 M7 |
 | Preview on a chosen audio stream (alarm, ringtone, …) | released | ✅ | 🔜 M7 (audio session) |
 | **List system sounds** (`getRingtones`) | released | ✅ | ⚠️ M7, app-bundled sounds only |
-| Works without an open screen / from background isolates | 🔜 M2 | 🔜 | 🔜 M7 |
+| Works without an open screen (copy, list, preview) | released | ✅ | 🔜 M7 |
 | Read the device's default ringtone / alarm / notification sound | 🔜 M3 | 🔜 | ❌ no API on iOS |
 | Preview state (`isPlaying`, events) | 🔜 M3 | 🔜 | 🔜 M7 |
 | Looping preview | 🔜 M3 | 🔜 | 🔜 M7 |
@@ -59,7 +59,7 @@ What is planned for `flutter_ringtone`, grouped into milestones. Milestones are 
 - [x] 📚 Publish the README screenshot row and refreshed badges to pub.dev.
 - [x] 🔧 First release through the GitHub Actions workflow, to prove the automated pipeline.
 
-## Milestone 2: reliability (done, ships in the next release)
+## Milestone 2: reliability (done, ships in 1.0.2)
 
 - [x] 🔧 Integration tests on Android emulators in CI across old and new API levels (24, 26, 28, 33, 36). API 24 (Android 7) is the oldest version current Flutter supports.
 - [x] 🐞 Make `copyToStorage`, `getRingtones` and `playPreview` work without an attached activity (use the application context), for example on a background engine.
