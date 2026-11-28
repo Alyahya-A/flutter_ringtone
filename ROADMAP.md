@@ -61,7 +61,7 @@ What is planned for `flutter_ringtone`, grouped into milestones. Milestones are 
 
 ## Milestone 2: reliability
 
-- [ ] 🔧 Integration tests on Android emulators in CI across old and new API levels (21, 26, 28, 33, 36). Only Android 16 has been tested on a device so far.
+- [ ] 🔧 Integration tests on Android emulators in CI across old and new API levels (24, 26, 28, 33, 36). API 24 (Android 7) is the oldest version current Flutter supports.
 - [ ] 🐞 Make `copyToStorage` and `getRingtones` work without an attached activity (use the application context), so they also work from background isolates.
 - [ ] 🐞 Send ringtone `id` as a 64-bit value instead of truncating it to 32 bits.
 - [ ] 🐞 Pick the file extension with Android's `MimeTypeMap` instead of a hand-written list, so less common formats keep their real extension.

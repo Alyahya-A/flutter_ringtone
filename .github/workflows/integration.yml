@@ -1,0 +1,80 @@
+# Runs example/integration_test on Android emulators, from the oldest
+# version Flutter supports (Android 7, API 24) to the newest.
+# Runs when the plugin, the example or this file changes.
+name: Integration
+
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'lib/**'
+      - 'example/**'
+      - 'pubspec.yaml'
+      - '.github/workflows/integration.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'lib/**'
+      - 'example/**'
+      - 'pubspec.yaml'
+      - '.github/workflows/integration.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    name: android-${{ matrix.api-level }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [24, 26, 28, 33, 36]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # Builds before the emulator starts, so the emulator only runs tests.
+      - name: Build the test app
+        working-directory: example
+        run: flutter build apk --debug --target=integration_test/plugin_integration_test.dart
+
+      - name: Run integration tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          working-directory: example
+          # Older images index their system sounds some time after boot: wait
+          # until they are listed (up to 5 minutes), then run the tests and
+          # print the device log if they fail.
+          script: |
+            for i in $(seq 1 60); do n=$(adb shell content query --uri content://media/internal/audio/media --projection _id | grep -c Row); [ "$n" -gt 0 ] && break; sleep 5; done; echo "System sounds indexed: $n"
+            adb shell ls /system/media/audio/ringtones | head -3
+            flutter test integration_test -d emulator-5554 || (adb logcat -d | grep -iE "flutter_ringtone|RingtoneManager|MediaProvider|MediaScanner|AndroidRuntime" | tail -80; exit 1)
