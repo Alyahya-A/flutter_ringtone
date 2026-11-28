@@ -7,6 +7,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -61,6 +62,35 @@ void main() {
     );
     expect(path, isNull);
     expect(error, isNotNull);
+  });
+
+  // A sound that cannot be read, like a Pixel sound pack that is not
+  // downloaded yet: the copy fails through onError and leaves no file.
+  testWidgets('copyToStorage reports a sound it cannot read',
+      (WidgetTester tester) async {
+    final items = await FlutterRingtone.getRingtones();
+    final probe = await FlutterRingtone.copyToStorage(
+      items.first.uri,
+      fileName: 'integration_test_probe',
+    );
+    final dir = File(probe!).parent;
+    File(probe).deleteSync();
+
+    Object? error;
+    final path = await FlutterRingtone.copyToStorage(
+      'content://media/internal/audio/media/999999999',
+      fileName: 'integration_test_missing',
+      onError: (e, _) => error = e,
+    );
+    expect(path, isNull);
+    expect(
+      error,
+      isA<PlatformException>().having((e) => e.code, 'code', 'copy_failed'),
+    );
+    final leftovers = dir
+        .listSync()
+        .where((f) => f.path.contains('integration_test_missing'));
+    expect(leftovers, isEmpty);
   });
 
   testWidgets('playPreview and stopPreview complete',
