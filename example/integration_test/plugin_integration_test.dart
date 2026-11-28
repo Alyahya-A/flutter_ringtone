@@ -96,8 +96,54 @@ void main() {
   testWidgets('playPreview and stopPreview complete',
       (WidgetTester tester) async {
     final items = await FlutterRingtone.getRingtones();
-    await FlutterRingtone.playPreview(items.first.uri, volume: 0.1);
+    await FlutterRingtone.playPreview(items.first.uri, volume: 0.1)
+        .timeout(_previewTimeout);
     await Future<void>.delayed(const Duration(milliseconds: 500));
     await FlutterRingtone.stopPreview();
   });
+
+  // MediaPlayer applies the volume on every version, Android 7 included.
+  testWidgets('playPreview plays with every usage and volume',
+      (WidgetTester tester) async {
+    final items = await FlutterRingtone.getRingtones();
+    for (final usage in RingtonePreviewUsage.values) {
+      for (final volume in [0.0, 0.5, 1.0]) {
+        await FlutterRingtone.playPreview(
+          items.first.uri,
+          volume: volume,
+          usage: usage,
+        ).timeout(_previewTimeout);
+      }
+    }
+    await FlutterRingtone.stopPreview();
+  });
+
+  testWidgets('playPreview plays the Default entry',
+      (WidgetTester tester) async {
+    await FlutterRingtone.playPreview(
+      'content://settings/system/alarm_alert',
+      volume: 0.1,
+    ).timeout(_previewTimeout);
+    await FlutterRingtone.stopPreview();
+  });
+
+  testWidgets('playPreview completes for a sound that does not exist',
+      (WidgetTester tester) async {
+    await FlutterRingtone.playPreview(
+      'content://media/internal/audio/media/999999999',
+    ).timeout(_previewTimeout);
+    await FlutterRingtone.stopPreview();
+  });
+
+  testWidgets('a new preview replaces the one still starting',
+      (WidgetTester tester) async {
+    final items = await FlutterRingtone.getRingtones();
+    final first = FlutterRingtone.playPreview(items.first.uri, volume: 0.1);
+    final second = FlutterRingtone.playPreview(items.last.uri, volume: 0.1);
+    await Future.wait([first, second]).timeout(_previewTimeout);
+    await FlutterRingtone.stopPreview();
+  });
 }
+
+// A preview future must always complete; a hang fails the test instead.
+const _previewTimeout = Duration(seconds: 15);

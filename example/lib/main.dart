@@ -30,6 +30,11 @@ class _DemoPageState extends State<DemoPage> {
   String? _savedPath;
   List<RingtoneItem> _items = [];
   bool _loadingList = false;
+  double _volume = 0.6;
+  RingtonePreviewUsage _usage = RingtonePreviewUsage.alarm;
+
+  Future<void> _preview(String uri) =>
+      FlutterRingtone.playPreview(uri, volume: _volume, usage: _usage);
 
   @override
   void dispose() {
@@ -108,19 +113,49 @@ class _DemoPageState extends State<DemoPage> {
           _ApiBlock(
             title: 'playPreview / stopPreview',
             hint:
-                'Plays the sound at a URI. Stop when leaving the screen '
-                '(dispose calls stopPreview here).',
-            child: Row(
+                'Plays the sound at a URI with the volume and stream below '
+                '(rows in the getRingtones list use them too). Stop when '
+                'leaving the screen (dispose calls stopPreview here).',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: FilledButton.tonal(
-                    onPressed: _picked == null ? null : () => FlutterRingtone.playPreview(_picked!.uri, volume: 0.6),
-                    child: const Text('playPreview'),
-                  ),
+                Row(
+                  children: [
+                    Text('volume ${_volume.toStringAsFixed(1)}', style: t.bodySmall),
+                    Expanded(
+                      child: Slider(
+                        value: _volume,
+                        divisions: 10,
+                        onChanged: (v) => setState(() => _volume = v),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton(onPressed: () => FlutterRingtone.stopPreview(), child: const Text('stopPreview')),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final u in RingtonePreviewUsage.values)
+                      ChoiceChip(
+                        label: Text(u.name),
+                        selected: _usage == u,
+                        onSelected: (_) => setState(() => _usage = u),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonal(
+                        onPressed: _picked == null ? null : () => _preview(_picked!.uri),
+                        child: const Text('playPreview'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(onPressed: () => FlutterRingtone.stopPreview(), child: const Text('stopPreview')),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -144,7 +179,7 @@ class _DemoPageState extends State<DemoPage> {
                       return ListTile(
                         dense: true,
                         title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        onTap: () => FlutterRingtone.playPreview(item.uri),
+                        onTap: () => _preview(item.uri),
                       );
                     },
                   ),

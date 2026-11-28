@@ -1,3 +1,9 @@
+## Unreleased
+
+* Previews play with `MediaPlayer` instead of `Ringtone`, which the next playback features build on. Sounds the app cannot open itself still play through the system `Ringtone`.
+* `playPreview` applies `volume` on Android 8.1 and older too (#16). Before, it was ignored below Android 9.
+* `playPreview` completes once the sound starts playing, or when it cannot be played.
+
 ## 1.0.2
 
 * `getRingtones` sends the full 64-bit MediaStore id instead of truncating it to 32 bits.

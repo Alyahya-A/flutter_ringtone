@@ -1,10 +1,11 @@
 package dev.alyahya.flutter_ringtone
 
 import android.app.Activity
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
-import android.media.Ringtone
+import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -23,8 +24,11 @@ import io.flutter.plugin.common.MethodChannel.Result
 import io.flutter.plugin.common.PluginRegistry.ActivityResultListener
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
@@ -40,13 +44,24 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
-    private var currentRingtone: Ringtone? = null
+    private var previewPlayer: PreviewPlayer? = null
 
     // File copies run off the main thread so large files cannot freeze the UI.
     private var ioExecutor: ExecutorService? = null
 
+    // Previews open their sound on their own thread, so a long copy cannot
+    // delay a preview.
+    private var previewExecutor: ExecutorService? = null
+
     private fun io(): ExecutorService =
         ioExecutor ?: Executors.newSingleThreadExecutor().also { ioExecutor = it }
+
+    private fun previewPlayer(context: Context): PreviewPlayer =
+        previewPlayer ?: PreviewPlayer(
+            mainHandler,
+            Executors.newSingleThreadExecutor().also { previewExecutor = it },
+            AndroidPreviewBackend(context),
+        ).also { previewPlayer = it }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         appContext = binding.applicationContext
@@ -56,10 +71,13 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
-        stopCurrentRingtone()
+        stopCurrentPreview()
+        previewPlayer = null
         appContext = null
         ioExecutor?.shutdown()
         ioExecutor = null
+        previewExecutor?.shutdown()
+        previewExecutor = null
     }
 
     private fun context(): Context? = appContext ?: activity?.applicationContext
@@ -86,7 +104,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         removePickResultListener()
         activity = null
         activityBinding = null
-        stopCurrentRingtone()
+        stopCurrentPreview()
     }
 
     private fun registerPickResultListener(binding: ActivityPluginBinding) {
@@ -308,51 +326,38 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             result.success(null)
             return
         }
-        val volume = call.argument<Double>("volume") ?: 1.0
-        val usage = when (call.argument<String>("usage")) {
-            "ringtone" -> AudioAttributes.USAGE_NOTIFICATION_RINGTONE
-            "notification" -> AudioAttributes.USAGE_NOTIFICATION
-            "media" -> AudioAttributes.USAGE_MEDIA
-            else -> AudioAttributes.USAGE_ALARM
-        }
+        val request = PreviewPlayer.Request(
+            uri = uriStr,
+            volume = previewVolume(call.argument<Double>("volume")),
+            usage = usageFor(call.argument<String>("usage")),
+        )
 
-        try {
-            stopCurrentRingtone()
-            val uri = Uri.parse(uriStr)
-            val ringtone = RingtoneManager.getRingtone(context, uri) ?: run {
+        // Preview is best-effort: the future completes once the sound plays,
+        // or when it cannot be played, is replaced or is stopped. Never twice.
+        var replied = false
+        val reply = {
+            if (!replied) {
+                replied = true
                 result.success(null)
-                return
             }
-            // setAudioAttributes exists since API 21 (our minSdk): play the
-            // preview on the same stream the real sound will use.
-            ringtone.audioAttributes = AudioAttributes.Builder()
-                .setUsage(usage)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            // Ringtone.setVolume exists only from API 28; calling it earlier
-            // throws NoSuchMethodError, which is not an Exception.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                ringtone.volume = volume.toFloat()
-            }
-            currentRingtone = ringtone
-            ringtone.play()
-        } catch (e: Exception) {
-            // Preview is best-effort.
         }
-        result.success(null)
+        try {
+            previewPlayer(context).play(request, reply)
+        } catch (e: Exception) {
+            reply()
+        }
     }
 
-    private fun stopCurrentRingtone() {
+    private fun stopCurrentPreview() {
         try {
-            currentRingtone?.stop()
+            previewPlayer?.stop()
         } catch (e: Exception) {
             // Ignore
         }
-        currentRingtone = null
     }
 
     private fun stopPreview(result: Result) {
-        stopCurrentRingtone()
+        stopCurrentPreview()
         result.success(null)
     }
 
@@ -459,6 +464,21 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         internal fun ringtoneItem(id: Long, uri: String, title: String): Map<String, Any> =
             mapOf("id" to id, "uri" to uri, "title" to title)
 
+        /** The preview volume from Dart, kept between 0 and 1 (1 when missing). */
+        internal fun previewVolume(volume: Double?): Float {
+            val value = volume?.toFloat() ?: return 1f
+            if (value.isNaN()) return 1f
+            return value.coerceIn(0f, 1f)
+        }
+
+        /** The AudioAttributes usage for a RingtonePreviewUsage name (alarm by default). */
+        internal fun usageFor(name: String?): Int = when (name) {
+            "ringtone" -> AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+            "notification" -> AudioAttributes.USAGE_NOTIFICATION
+            "media" -> AudioAttributes.USAGE_MEDIA
+            else -> AudioAttributes.USAGE_ALARM
+        }
+
         /**
          * The file name to write, without extension: a trailing audio extension
          * is dropped (the real one comes from the MIME type). Returns null for
@@ -477,4 +497,228 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             return base
         }
     }
+}
+
+/**
+ * Plays one preview at a time with [MediaPlayer], so the volume works on every
+ * Android version. A sound the app cannot open itself (for example a custom
+ * ringtone in shared storage) falls back to the system [android.media.Ringtone],
+ * which plays it from the system process like earlier versions of the plugin.
+ *
+ * Every method runs on the main thread. Sounds are opened on [executor];
+ * MediaPlayer callbacks arrive on the main looper.
+ */
+internal class PreviewPlayer(
+    private val mainHandler: Handler,
+    private val executor: Executor,
+    private val backend: Backend,
+) {
+    /** What to play: [volume] from 0 to 1, [usage] an AudioAttributes usage. */
+    internal data class Request(val uri: String, val volume: Float, val usage: Int)
+
+    /** The Android side, swapped for fakes in unit tests. */
+    internal interface Backend {
+        fun newPlayer(): MediaPlayer
+
+        /** Runs on the executor. Sets the audio attributes and the data source; throws when the app cannot open the sound. */
+        fun setSource(player: MediaPlayer, request: Request)
+
+        /** Runs on the executor. The system Ringtone for [request], or null. */
+        fun systemSound(request: Request): SystemSound?
+    }
+
+    /** A sound played by the system Ringtone. */
+    internal interface SystemSound {
+        fun play()
+        fun stop()
+    }
+
+    private class Session(val request: Request, var done: (() -> Unit)?) {
+        var player: MediaPlayer? = null
+        var system: SystemSound? = null
+        var triedSystem = false
+        var started = false
+
+        fun reply() {
+            val callback = done ?: return
+            done = null
+            callback()
+        }
+    }
+
+    private var session: Session? = null
+
+    /**
+     * Stops the current preview and plays [request]. [done] runs once: when
+     * the sound plays, or when it cannot be played, is replaced or is stopped.
+     */
+    fun play(request: Request, done: () -> Unit) {
+        stop()
+        val s = Session(request, done)
+        session = s
+        open(s, systemOnly = false)
+    }
+
+    /** Stops the current preview, if any. */
+    fun stop() {
+        session?.let { end(it) }
+    }
+
+    private fun open(s: Session, systemOnly: Boolean) {
+        try {
+            executor.execute {
+                var player: MediaPlayer? = null
+                if (!systemOnly) {
+                    try {
+                        player = backend.newPlayer()
+                        backend.setSource(player, s.request)
+                    } catch (e: Exception) {
+                        player?.let { release(it) }
+                        player = null
+                    }
+                }
+                val system = if (player == null) {
+                    try {
+                        backend.systemSound(s.request)
+                    } catch (e: Exception) {
+                        null
+                    }
+                } else {
+                    null
+                }
+                val opened = player
+                mainHandler.post { onOpened(s, opened, system) }
+            }
+        } catch (e: RejectedExecutionException) {
+            end(s)
+        }
+    }
+
+    private fun onOpened(s: Session, player: MediaPlayer?, system: SystemSound?) {
+        if (s !== session) {
+            // Replaced or stopped while opening: that already replied.
+            player?.let { release(it) }
+            system?.let { runCatching { it.stop() } }
+            return
+        }
+        if (player == null) s.triedSystem = true
+        when {
+            player != null -> prepare(s, player)
+            system != null -> {
+                s.system = system
+                try {
+                    system.play()
+                    s.started = true
+                    s.reply()
+                } catch (e: Exception) {
+                    end(s)
+                }
+            }
+            else -> end(s)
+        }
+    }
+
+    private fun prepare(s: Session, player: MediaPlayer) {
+        s.player = player
+        player.setOnPreparedListener {
+            if (s !== session) return@setOnPreparedListener
+            try {
+                it.start()
+            } catch (e: IllegalStateException) {
+                fallBack(s)
+                return@setOnPreparedListener
+            }
+            s.started = true
+            s.reply()
+        }
+        player.setOnCompletionListener {
+            if (s === session) end(s)
+        }
+        player.setOnErrorListener { _, _, _ ->
+            if (s === session) {
+                if (s.started) end(s) else fallBack(s)
+            }
+            true
+        }
+        try {
+            player.setVolume(s.request.volume, s.request.volume)
+            player.prepareAsync()
+        } catch (e: IllegalStateException) {
+            fallBack(s)
+        }
+    }
+
+    // MediaPlayer could not play the sound: try the system Ringtone once.
+    private fun fallBack(s: Session) {
+        s.player?.let { release(it) }
+        s.player = null
+        if (s.triedSystem) {
+            end(s)
+        } else {
+            s.triedSystem = true
+            open(s, systemOnly = true)
+        }
+    }
+
+    private fun end(s: Session) {
+        s.player?.let { release(it) }
+        s.player = null
+        s.system?.let { runCatching { it.stop() } }
+        s.system = null
+        if (session === s) session = null
+        s.reply()
+    }
+
+    private fun release(player: MediaPlayer) {
+        runCatching { player.setOnPreparedListener(null) }
+        runCatching { player.setOnCompletionListener(null) }
+        runCatching { player.setOnErrorListener(null) }
+        runCatching { player.release() }
+    }
+}
+
+/** Opens preview sounds with the app's own context. */
+internal class AndroidPreviewBackend(private val context: Context) : PreviewPlayer.Backend {
+
+    override fun newPlayer(): MediaPlayer = MediaPlayer()
+
+    override fun setSource(player: MediaPlayer, request: PreviewPlayer.Request) {
+        player.setAudioAttributes(audioAttributes(request.usage))
+        val uri = Uri.parse(request.uri)
+        if (uri.scheme == ContentResolver.SCHEME_CONTENT && !RingtoneManager.isDefault(uri)) {
+            val afd = context.contentResolver.openAssetFileDescriptor(uri, "r")
+                ?: throw IOException("Could not open ${request.uri}")
+            afd.use {
+                if (it.declaredLength < 0) {
+                    player.setDataSource(it.fileDescriptor)
+                } else {
+                    player.setDataSource(it.fileDescriptor, it.startOffset, it.declaredLength)
+                }
+            }
+        } else {
+            // The picker's Default entry (content://settings/...) and other
+            // schemes: MediaPlayer resolves Default to the current sound.
+            player.setDataSource(context, uri)
+        }
+    }
+
+    override fun systemSound(request: PreviewPlayer.Request): PreviewPlayer.SystemSound? {
+        val ringtone = RingtoneManager.getRingtone(context, Uri.parse(request.uri)) ?: return null
+        ringtone.audioAttributes = audioAttributes(request.usage)
+        // Ringtone.setVolume exists only from API 28; calling it earlier
+        // throws NoSuchMethodError, which is not an Exception.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            ringtone.volume = request.volume
+        }
+        return object : PreviewPlayer.SystemSound {
+            override fun play() = ringtone.play()
+            override fun stop() = ringtone.stop()
+        }
+    }
+
+    // Plays the preview on the same stream the real sound will use.
+    private fun audioAttributes(usage: Int): AudioAttributes = AudioAttributes.Builder()
+        .setUsage(usage)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
 }

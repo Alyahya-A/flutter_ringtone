@@ -147,6 +147,11 @@ void main() {
       expect(args['usage'], 'ringtone');
       expect(args['volume'], 0.4);
     });
+
+    test('completes without throwing when the channel fails', () async {
+      respond = (_) => throw PlatformException(code: 'boom');
+      await expectLater(platform.playPreview('content://test'), completes);
+    });
   });
 
   group('getRingtones', () {

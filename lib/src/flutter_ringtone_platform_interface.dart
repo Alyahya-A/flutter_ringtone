@@ -62,9 +62,9 @@ abstract class FlutterRingtonePlatform extends PlatformInterface {
   /// Plays a preview of the sound at [uri], stopping any preview already
   /// playing.
   ///
-  /// [volume] goes from 0.0 to 1.0 and applies on Android 9 (API 28) and
-  /// newer. [usage] picks the audio stream, which decides which device volume
-  /// applies. Does nothing on unsupported platforms.
+  /// [volume] goes from 0.0 to 1.0. [usage] picks the audio stream, which
+  /// decides which device volume applies. Completes once the sound plays or
+  /// cannot be played; never throws. Does nothing on unsupported platforms.
   Future<void> playPreview(
     String uri, {
     double volume = 1.0,
