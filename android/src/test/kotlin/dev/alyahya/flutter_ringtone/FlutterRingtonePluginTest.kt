@@ -1,5 +1,8 @@
 package dev.alyahya.flutter_ringtone
 
+import android.content.Context
+import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.mockito.Mockito
@@ -8,8 +11,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /*
- * JVM unit tests for the paths that need no Android runtime: with no activity
- * attached, every call must still complete instead of hanging the Dart future.
+ * JVM unit tests for the paths that need no Android runtime: with no engine
+ * and no activity attached, every call must still complete instead of hanging
+ * the Dart future.
  *
  * Run from example/android: ./gradlew :flutter_ringtone:testDebugUnitTest
  */
@@ -19,6 +23,33 @@ internal class FlutterRingtonePluginTest {
         val result = Mockito.mock(MethodChannel.Result::class.java)
         FlutterRingtonePlugin().onMethodCall(MethodCall(method, args), result)
         return result
+    }
+
+    // A plugin on an engine with no activity, like a background engine.
+    private fun attachedWithoutActivity(): FlutterRingtonePlugin {
+        val binding = Mockito.mock(FlutterPlugin.FlutterPluginBinding::class.java)
+        Mockito.`when`(binding.applicationContext).thenReturn(Mockito.mock(Context::class.java))
+        Mockito.`when`(binding.binaryMessenger).thenReturn(Mockito.mock(BinaryMessenger::class.java))
+        return FlutterRingtonePlugin().also { it.onAttachedToEngine(binding) }
+    }
+
+    @Test
+    fun pickRingtone_onEngineWithoutActivity_returnsNull() {
+        val result = Mockito.mock(MethodChannel.Result::class.java)
+        attachedWithoutActivity().onMethodCall(MethodCall("pickRingtone", emptyMap<String, Any>()), result)
+        Mockito.verify(result).success(null)
+    }
+
+    @Test
+    fun copyRingtoneToStorage_onEngineWithoutActivity_startsTheCopy() {
+        // Without an activity the copy used to reply null right away. Now it
+        // runs on the IO thread with the engine's application context.
+        val result = Mockito.mock(MethodChannel.Result::class.java)
+        attachedWithoutActivity().onMethodCall(
+            MethodCall("copyRingtoneToStorage", mapOf("uri" to "content://x")),
+            result
+        )
+        Mockito.verify(result, Mockito.never()).success(null)
     }
 
     @Test
@@ -32,7 +63,7 @@ internal class FlutterRingtonePluginTest {
     }
 
     @Test
-    fun copyRingtoneToStorage_withoutActivity_returnsNull() {
+    fun copyRingtoneToStorage_withoutEngine_returnsNull() {
         Mockito.verify(call("copyRingtoneToStorage", mapOf("uri" to "content://x"))).success(null)
     }
 
@@ -107,7 +138,7 @@ internal class FlutterRingtonePluginTest {
     }
 
     @Test
-    fun playPreview_withoutActivity_completes() {
+    fun playPreview_withoutEngine_completes() {
         Mockito.verify(call("playPreview", mapOf("uri" to "content://x"))).success(null)
     }
 
@@ -117,7 +148,7 @@ internal class FlutterRingtonePluginTest {
     }
 
     @Test
-    fun getRingtones_withoutActivity_returnsEmptyList() {
+    fun getRingtones_withoutEngine_returnsEmptyList() {
         Mockito.verify(call("getRingtones", emptyMap())).success(emptyList<Map<String, Any>>())
     }
 }

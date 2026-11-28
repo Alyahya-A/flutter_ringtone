@@ -152,6 +152,7 @@ At least one of the three “include” types should be `true` in practice; if a
 
 - Pick returns a **content URI** (`content://...`). For a **file path**, call [`copyToStorage`](#flutterringtonecopytostorage) afterward.
 - On Android, the plugin uses `startActivityForResult` with a fixed request code and completes the Dart future when the activity returns. Starting a new `pick` while one is open completes the first with `null`.
+- `pick` needs an open screen (an attached activity) and returns `null` without one. `copyToStorage`, `getRingtones` and `playPreview` also work without one, for example on a background engine.
 
 ---
 
