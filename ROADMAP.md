@@ -19,7 +19,7 @@ What is planned for `flutter_ringtone`, grouped into milestones. Milestones are 
 | Preview on a chosen audio stream (alarm, ringtone, …) | released | ✅ | 🔜 M7 (audio session) |
 | **List system sounds** (`getRingtones`) | released | ✅ | ⚠️ M7, app-bundled sounds only |
 | Works without an open screen (copy, list, preview) | released | ✅ | 🔜 M7 |
-| Read the device's default ringtone / alarm / notification sound | 🔜 M3 | 🔜 | ❌ no API on iOS |
+| Read the device's default ringtone / alarm / notification sound | M3 (next release) | ✅ | ❌ no API on iOS |
 | Preview state (`isPreviewPlaying`, `previewEvents`) | M3 (next release) | ✅ | 🔜 M7 |
 | Looping preview | M3 (next release) | ✅ | 🔜 M7 |
 | Pause, resume and seek | M3 (next release) | ✅ | 🔜 M7 |
@@ -71,7 +71,7 @@ What is planned for `flutter_ringtone`, grouped into milestones. Milestones are 
 
 Previews move from Android's `Ringtone` class to `MediaPlayer`, which unlocks the items below.
 
-- [ ] ✨ `getDefault(type)`: read the device's current default ringtone, alarm or notification sound (URI and title), no permission needed.
+- [x] ✨ `getDefault(type)`: read the device's current default ringtone, alarm or notification sound (URI and title), no permission needed.
 - [x] ✨ Preview state: `isPreviewPlaying` and the `previewEvents` stream (started, paused, stopped, completed).
 - [x] ✨ Looping preview (`loop: true` on `playPreview`, handy for alarm-style previews).
 - [x] ✨ Pause, resume and seek (`pausePreview`, `resumePreview`, `seekPreview`), plus the `previewPositions` stream for progress bars.

@@ -116,6 +116,11 @@ abstract class FlutterRingtonePlatform extends PlatformInterface {
   Stream<RingtonePreviewEvent> get previewEvents =>
       const Stream<RingtonePreviewEvent>.empty();
 
+  /// The device's current default sound for [type], or `null` when it is
+  /// set to silent, on unsupported platforms, on failure, and in the default
+  /// implementation.
+  Future<RingtoneResult?> getDefault(RingtoneType type) async => null;
+
   /// Lists the system sounds of the selected kinds: [alarms], [ringtones]
   /// and [notifications].
   ///

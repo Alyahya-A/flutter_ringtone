@@ -322,6 +322,40 @@ void main() {
     });
   });
 
+  group('getDefault', () {
+    test('returns the default sound for each type', () async {
+      respond = (call) => <String, Object>{
+            'uri': 'content://media/internal/audio/media/7',
+            'title': 'Cesium',
+            'isDefault': false,
+          };
+      for (final type in RingtoneType.values) {
+        calls.clear();
+        expect(
+          await platform.getDefault(type),
+          const RingtoneResult(
+            uri: 'content://media/internal/audio/media/7',
+            title: 'Cesium',
+          ),
+        );
+        expect(calls.single.method, 'getDefault');
+        expect(calls.single.arguments, <String, Object?>{'type': type.name});
+      }
+    });
+
+    test('returns null for a silent default', () async {
+      respond = (_) => null;
+      expect(await platform.getDefault(RingtoneType.alarm), isNull);
+    });
+
+    test('returns null for a malformed reply or a failure', () async {
+      respond = (_) => <String, Object>{'uri': 'content://x'};
+      expect(await platform.getDefault(RingtoneType.alarm), isNull);
+      respond = (_) => throw PlatformException(code: 'boom');
+      expect(await platform.getDefault(RingtoneType.alarm), isNull);
+    });
+  });
+
   group('getRingtones', () {
     test('returns an empty list', () async {
       expect(await platform.getRingtones(), isEmpty);

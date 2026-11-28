@@ -278,6 +278,30 @@ class FlutterRingtone {
     return FlutterRingtonePlatform.instance.previewEvents;
   }
 
+  /// Returns the device's current default sound for [type]: the sound set in
+  /// the phone's sound settings, with its uri and title.
+  ///
+  /// The uri points at the sound itself (for example
+  /// `content://media/internal/audio/media/42`), not at the picker's
+  /// *Default* entry, so [RingtoneResult.isDefault] is `false`. Pass it to
+  /// [pick] as `existingUri`, to [playPreview] or to [copyToStorage].
+  ///
+  /// Returns `null` when that default is set to silent, on failure, and on
+  /// other platforms. No permission needed.
+  ///
+  /// **MethodChannel:** `getDefault` | Args: `{type: String}` (`alarm`,
+  /// `ringtone` or `notification`) | Returns: `{uri: String, title: String}`
+  /// or `null`
+  ///
+  /// **Sample:**
+  /// ```dart
+  /// final alarm = await FlutterRingtone.getDefault(RingtoneType.alarm);
+  /// if (alarm != null) print('Default alarm: ${alarm.title}');
+  /// ```
+  static Future<RingtoneResult?> getDefault(RingtoneType type) {
+    return FlutterRingtonePlatform.instance.getDefault(type);
+  }
+
   /// Returns a list of system ringtones for building a custom picker UI.
   ///
   /// Deduplicated by URI, sorted by title. Returns an empty list on error or
