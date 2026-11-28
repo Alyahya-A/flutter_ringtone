@@ -32,7 +32,7 @@ jobs:
   emulator:
     name: android-${{ matrix.api-level }}
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -71,11 +71,12 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           working-directory: example
-          # Older images index their system sounds some time after boot: wait
-          # until they are listed (up to 5 minutes). Old images also hang now
-          # and then while installing the app, so each try gets 10 minutes and
-          # one retry. The device log is printed if both tries fail.
+          # Android scans its system sounds after boot. Installing the app while
+          # that scan runs makes the install hang on Android 7, so wait until
+          # the number of indexed sounds stays the same for 3 checks in a row
+          # (up to 7.5 minutes). Each test try still gets 10 minutes and one
+          # retry as a safety net; the device log is printed if both fail.
           script: |
-            for i in $(seq 1 60); do n=$(adb shell content query --uri content://media/internal/audio/media --projection _id | grep -c Row); [ "$n" -gt 0 ] && break; sleep 5; done; echo "System sounds indexed: $n"
+            last=-1; same=0; for i in $(seq 1 90); do n=$(adb shell content query --uri content://media/internal/audio/media --projection _id | grep -c Row); if [ "$n" -gt 0 ] && [ "$n" -eq "$last" ]; then same=$((same+1)); else same=0; fi; last=$n; [ "$same" -ge 3 ] && break; sleep 5; done; echo "System sounds indexed: $n after $((i*5))s"
             adb shell ls /system/media/audio/ringtones | head -3
             timeout 600 flutter test integration_test -d emulator-5554 || timeout 600 flutter test integration_test -d emulator-5554 || (adb logcat -d | grep -iE "flutter_ringtone|RingtoneManager|MediaProvider|MediaScanner|AndroidRuntime" | tail -80; exit 1)
