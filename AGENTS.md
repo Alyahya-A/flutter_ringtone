@@ -50,7 +50,8 @@ All of these must pass before opening a pull request.
 - `main` is protected: never push to it. Work on a branch and open a pull request.
 - **Branch names** (checked by CI): `<type>/<issue-number>-<short-desc>` or `<type>/<short-desc>`. Types: `feature`, `fix`, `docs`, `chore`. Lowercase, hyphens. Example: `fix/12-default-sound-copy`.
 - **Commit subject:** one short line (about 50 characters, 72 at most), conventional style: `fix: copy default sound on Android 16`.
-- **Commit body and PR description:** 1 to 4 short lines saying what changed and why, plus the AI assistance line from the PR template. No long lists or headings.
+- **Commit body and PR description:** 1 to 4 short lines saying what changed and why. In a PR, keep the template's checkboxes (type, release impact, checklist) and the AI assistance line; add nothing else.
+- **Labels:** give every issue and PR exactly one `type: ...` and one `semver: ...` label (see CONTRIBUTING.md). A new capability is `type: feature`, not `type: enhancement`.
 - **Disclose AI assistance.** This project wants to know when AI was used:
   - add an `Assisted-by: <tool name>` trailer to every commit you help write;
   - fill the `**AI assistance:**` line of the pull request template, e.g. `used: <tool>, for <what>`. A required check fails until it is filled in;

@@ -46,6 +46,27 @@ Using AI tools is fine, but please say so:
 
 You stay responsible for the change: read and test everything an AI wrote before opening the pull request.
 
+## Labels
+
+Every issue and pull request gets one **type** and one **release impact** label:
+
+| Type | Use for |
+| --- | --- |
+| `type: feature` | A new capability |
+| `type: enhancement` | Improving something that already exists |
+| `type: bug` | Something that does not work as documented |
+| `type: docs` | Documentation only |
+| `type: maintenance` | Build, CI, release, dependencies |
+
+| Release impact | Meaning |
+| --- | --- |
+| `semver: major` | Breaking change: needs a major release |
+| `semver: minor` | New, backwards-compatible behavior: needs a minor release |
+| `semver: patch` | Backwards-compatible fix: needs a patch release |
+| `semver: none` | Does not change the published package |
+
+`platform: android` and `platform: ios` mark platform-specific work.
+
 ## Releases
 
 Releases are published to pub.dev by pushing a version tag (`v1.2.3`) that matches `version:` in `pubspec.yaml`. Only the maintainer creates release tags.
