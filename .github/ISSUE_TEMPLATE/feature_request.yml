@@ -1,6 +1,6 @@
 name: Feature request
 description: Suggest something new. Check ROADMAP.md first, it may already be planned.
-labels: [enhancement]
+labels: ["type: feature"]
 body:
   - type: textarea
     id: problem
