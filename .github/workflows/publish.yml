@@ -1,0 +1,44 @@
+# Publishes to pub.dev when a version tag (e.g. v1.0.1) is pushed.
+# pub.dev side: Admin > Automated publishing > GitHub Actions,
+# repository Alyahya-A/flutter_ringtone, tag pattern v{{version}}.
+name: Publish to pub.dev
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # Add required reviewers to this environment in the repo settings
+    # to approve every publish by hand.
+    environment: pub.dev
+    permissions:
+      id-token: write # pub.dev authenticates the run with GitHub OIDC
+    steps:
+      - uses: actions/checkout@v4
+
+      # Sets up the pub.dev OIDC token; Flutter's pub uses it too.
+      - uses: dart-lang/setup-dart@v1
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Check tag matches pubspec version
+        run: |
+          version=$(grep -E '^version:' pubspec.yaml | awk '{print $2}')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match pubspec version $version"
+            exit 1
+          fi
+
+      - run: flutter analyze
+      - run: flutter test
+
+      - name: Publish
+        run: flutter pub publish --force
