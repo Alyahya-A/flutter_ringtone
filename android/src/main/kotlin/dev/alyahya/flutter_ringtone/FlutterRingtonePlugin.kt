@@ -203,6 +203,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                 previewControl(result) { it.seekTo(position) }
             }
             "getRingtones" -> getRingtones(call, result)
+            "getDefault" -> getDefault(call, result)
             else -> result.notImplemented()
         }
     }
@@ -438,6 +439,35 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         result.success(null)
     }
 
+    // The sound the device uses now for a type. Reads Settings.System and the
+    // sound's title: no permission needed, done off the main thread.
+    private fun getDefault(call: MethodCall, result: Result) {
+        val type = ringtoneTypeFor(call.argument<String>("type")) ?: run {
+            result.error("invalid_argument", "type must be alarm, ringtone or notification", null)
+            return
+        }
+        val context = context() ?: run {
+            result.success(null)
+            return
+        }
+        try {
+            io().execute {
+                val sound = try {
+                    RingtoneManager.getActualDefaultRingtoneUri(context, type)?.let { uri ->
+                        val title = queryString(context, uri, MediaStore.MediaColumns.TITLE)
+                            ?: getRingtoneTitle(uri)
+                        defaultSound(uri.toString(), title)
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+                mainHandler.post { result.success(sound) }
+            }
+        } catch (e: Exception) {
+            result.success(null)
+        }
+    }
+
     private fun getRingtones(call: MethodCall, result: Result) {
         val context = context() ?: run {
             result.success(emptyList<Map<String, Any>>())
@@ -548,6 +578,18 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
          */
         internal fun ringtoneItem(id: Long, uri: String, title: String): Map<String, Any> =
             mapOf("id" to id, "uri" to uri, "title" to title)
+
+        /** The RingtoneManager type for a RingtoneType name, or null for an unknown name. */
+        internal fun ringtoneTypeFor(name: String?): Int? = when (name) {
+            "alarm" -> RingtoneManager.TYPE_ALARM
+            "ringtone" -> RingtoneManager.TYPE_RINGTONE
+            "notification" -> RingtoneManager.TYPE_NOTIFICATION
+            else -> null
+        }
+
+        /** The getDefault reply: the sound's own uri (not the Default alias) and its title. */
+        internal fun defaultSound(uri: String, title: String?): Map<String, Any> =
+            mapOf("uri" to uri, "title" to (title ?: "Unknown"), "isDefault" to false)
 
         /** One preview event for Dart: the new state and the sound's uri. */
         internal fun previewEvent(state: String, uri: String): Map<String, Any> =

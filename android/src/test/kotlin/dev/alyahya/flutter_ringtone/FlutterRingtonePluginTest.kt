@@ -1,6 +1,7 @@
 package dev.alyahya.flutter_ringtone
 
 import android.content.Context
+import android.media.RingtoneManager
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -159,6 +160,47 @@ internal class FlutterRingtonePluginTest {
         Mockito.verify(call("pausePreview")).success(null)
         Mockito.verify(call("resumePreview")).success(null)
         Mockito.verify(call("seekPreview", mapOf("position" to 1000))).success(null)
+    }
+
+    @Test
+    fun getDefault_withoutEngine_returnsNull() {
+        Mockito.verify(call("getDefault", mapOf("type" to "alarm"))).success(null)
+    }
+
+    @Test
+    fun getDefault_rejectsAnUnknownType() {
+        Mockito.verify(call("getDefault", mapOf("type" to "doorbell"))).error(
+            Mockito.eq("invalid_argument"),
+            Mockito.anyString(),
+            Mockito.isNull()
+        )
+    }
+
+    @Test
+    fun getDefault_onEngineWithoutActivity_readsOffTheMainThread() {
+        // The reply comes from the IO thread through the main handler, not
+        // right away on the calling thread.
+        val result = Mockito.mock(MethodChannel.Result::class.java)
+        attachedWithoutActivity().onMethodCall(MethodCall("getDefault", mapOf("type" to "ringtone")), result)
+        Mockito.verify(result, Mockito.never()).success(null)
+    }
+
+    @Test
+    fun ringtoneTypeFor_mapsEveryType() {
+        assertEquals(RingtoneManager.TYPE_ALARM, FlutterRingtonePlugin.ringtoneTypeFor("alarm"))
+        assertEquals(RingtoneManager.TYPE_RINGTONE, FlutterRingtonePlugin.ringtoneTypeFor("ringtone"))
+        assertEquals(RingtoneManager.TYPE_NOTIFICATION, FlutterRingtonePlugin.ringtoneTypeFor("notification"))
+        assertNull(FlutterRingtonePlugin.ringtoneTypeFor(null))
+        assertNull(FlutterRingtonePlugin.ringtoneTypeFor("all"))
+    }
+
+    @Test
+    fun defaultSound_hasUriAndTitle() {
+        assertEquals(
+            mapOf("uri" to "content://media/internal/audio/media/7", "title" to "Cesium", "isDefault" to false),
+            FlutterRingtonePlugin.defaultSound("content://media/internal/audio/media/7", "Cesium"),
+        )
+        assertEquals("Unknown", FlutterRingtonePlugin.defaultSound("content://x", null)["title"])
     }
 
     @Test

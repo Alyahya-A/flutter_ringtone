@@ -1,7 +1,9 @@
-/// Result returned when the user picks a ringtone from the native picker.
+/// A sound with its uri and title: what the user picked with
+/// [FlutterRingtone.pick], or the device default from
+/// [FlutterRingtone.getDefault].
 ///
-/// Pick-only; call [FlutterRingtone.copyToStorage] separately if you need a
-/// local file path.
+/// Call [FlutterRingtone.copyToStorage] separately if you need a local file
+/// path.
 class RingtoneResult {
   /// Creates a picker result. The plugin builds these; tests and fakes can
   /// too.
@@ -36,6 +38,18 @@ class RingtoneResult {
 
   @override
   int get hashCode => Object.hash(uri, title, isDefault);
+}
+
+/// A kind of system sound.
+enum RingtoneType {
+  /// Alarm sounds.
+  alarm,
+
+  /// Ringtones for incoming calls.
+  ringtone,
+
+  /// Notification sounds.
+  notification,
 }
 
 /// Item returned by [FlutterRingtone.getRingtones] for building a custom picker UI.

@@ -205,6 +205,23 @@ class MethodChannelFlutterRingtone extends FlutterRingtonePlatform {
   }
 
   @override
+  Future<RingtoneResult?> getDefault(RingtoneType type) async {
+    try {
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'getDefault',
+        <String, dynamic>{'type': type.name},
+      );
+      if (result == null) return null;
+      final uri = result['uri'];
+      final title = result['title'];
+      if (uri is! String || title is! String) return null;
+      return RingtoneResult(uri: uri, title: title);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Future<List<RingtoneItem>> getRingtones({
     bool alarms = true,
     bool ringtones = true,

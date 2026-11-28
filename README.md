@@ -27,6 +27,7 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
   - [`FlutterRingtone.previewEvents` / `isPreviewPlaying`](#flutterringtonepreviewevents--flutterringtoneispreviewplaying)
   - [`FlutterRingtone.pausePreview` / `resumePreview` / `seekPreview` / `previewPositions`](#flutterringtonepausepreview--resumepreview--seekpreview--previewpositions)
   - [`FlutterRingtone.getRingtones`](#flutterringtonegetringtones)
+  - [`FlutterRingtone.getDefault`](#flutterringtonegetdefault)
 - [Data types](#data-types)
 - [Error handling](#error-handling)
 - [Other platforms](#other-platforms)
@@ -49,6 +50,7 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
 | **Preview state** | `isPreviewPlaying()` and a `previewEvents` stream (started, paused, stopped, completed) to keep your UI in sync. |
 | **Pause and seek** | `pausePreview`, `resumePreview`, `seekPreview`, and a `previewPositions` stream for progress bars. |
 | **List** | Enumerates system ringtones (alarms / ringtones / notifications) for building your own list UI. Deduplicated by URI, sorted by title. |
+| **Default sounds** | `getDefault` reads the device's current default ringtone, alarm or notification sound (uri and title). No permission needed. |
 
 ---
 
@@ -292,11 +294,32 @@ On error or on other platforms, returns an **empty list** (not an exception from
 
 ---
 
+### `FlutterRingtone.getDefault`
+
+```dart
+static Future<RingtoneResult?> getDefault(RingtoneType type)
+```
+
+|  |  |
+| --- | --- |
+| **`type`** | [`RingtoneType`](#ringtonetype): `alarm`, `ringtone` or `notification`. |
+| **Returns** | [`RingtoneResult`](#ringtoneresult) with the `uri` and `title` of the sound set in the phone's sound settings. The uri points at the sound itself (for example `content://media/internal/audio/media/42`), not at the picker's *Default* entry, so `isDefault` is `false`. |
+| **`null`** | The default is set to silent, failure, or **non-Android**. |
+
+No permission is needed: it reads `RingtoneManager.getActualDefaultRingtoneUri` off the main thread. Use the result as `existingUri` for `pick`, or with `playPreview` and `copyToStorage`.
+
+```dart
+final alarm = await FlutterRingtone.getDefault(RingtoneType.alarm);
+if (alarm != null) print('Default alarm: ${alarm.title}');
+```
+
+---
+
 ## Data types
 
 ### `RingtoneResult`
 
-Returned by [`pick`](#flutterringtonepick).
+Returned by [`pick`](#flutterringtonepick) and [`getDefault`](#flutterringtonegetdefault).
 
 | Field   | Type     | Description                              |
 | ------- | -------- | ---------------------------------------- |
@@ -313,6 +336,10 @@ Returned by [`getRingtones`](#flutterringtonegetringtones).
 | `id`    | `int`    | Row id from the system cursor. |
 | `uri`   | `String` | Content URI.                   |
 | `title` | `String` | Display name.                  |
+
+### `RingtoneType`
+
+Used by [`getDefault`](#flutterringtonegetdefault): `alarm`, `ringtone` or `notification`.
 
 ### `RingtonePickerOptions`
 
@@ -355,7 +382,7 @@ Used by [`playPreview`](#flutterringtoneplaypreview--flutterringtonestoppreview)
 
 - **`pick`** and **`copyToStorage`** accept an optional **`onError`** callback. Channel or deserialization errors are passed there; the future still completes with **`null`**.
 - **`playPreview`**, **`stopPreview`**, **`pausePreview`**, **`resumePreview`**, **`seekPreview`** and **`isPreviewPlaying`** swallow errors on unsupported platforms.
-- **`getRingtones`** returns **`[]`** on failure.
+- **`getRingtones`** returns **`[]`** on failure, and **`getDefault`** returns **`null`**.
 
 Use `onError` for logging or analytics; use **`null` / empty list** for control flow.
 
@@ -375,6 +402,7 @@ The plugin implements Android only. On iOS, web and desktop it is not registered
 | `previewPositions`            | Empty stream    |
 | `isPreviewPlaying`            | `false`         |
 | `getRingtones`                | `[]`            |
+| `getDefault`                  | `null`          |
 
 For sound picking on iOS, use a different package or platform channel.
 

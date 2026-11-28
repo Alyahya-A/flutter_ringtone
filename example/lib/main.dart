@@ -33,6 +33,8 @@ class _DemoPageState extends State<DemoPage> {
   String? _copiedFile;
   List<RingtoneItem> _items = [];
   bool _loadingList = false;
+  final Map<RingtoneType, RingtoneResult?> _defaults = {};
+  bool _defaultsLoaded = false;
   bool _listNotifications = false;
   double _volume = 0.6;
   RingtonePreviewUsage _usage = RingtonePreviewUsage.alarm;
@@ -265,6 +267,43 @@ class _DemoPageState extends State<DemoPage> {
                   child: const Text('isPreviewPlaying()'),
                 ),
               ],
+            ),
+          ),
+
+          _ApiBlock(
+            title: 'FlutterRingtone.getDefault',
+            hint:
+                'Reads the current default sound for each type from the phone\'s '
+                'sound settings. Tap a row to preview it.',
+            extra: !_defaultsLoaded
+                ? null
+                : Column(
+                    children: [
+                      for (final type in RingtoneType.values)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Text(type.name, style: t.labelMedium),
+                          title: Text(_defaults[type]?.title ?? '(silent or not set)', maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: _defaults[type] == null ? null : Text(_defaults[type]!.uri, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          onTap: _defaults[type] == null ? null : () => _preview(_defaults[type]!.uri),
+                        ),
+                    ],
+                  ),
+            child: FilledButton.tonal(
+              onPressed: () async {
+                final found = <RingtoneType, RingtoneResult?>{
+                  for (final type in RingtoneType.values) type: await FlutterRingtone.getDefault(type),
+                };
+                if (!mounted) return;
+                setState(() {
+                  _defaults
+                    ..clear()
+                    ..addAll(found);
+                  _defaultsLoaded = true;
+                });
+              },
+              child: const Text('Run getDefault()'),
             ),
           ),
 

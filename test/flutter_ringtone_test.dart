@@ -96,6 +96,10 @@ class MockFlutterRingtonePlatform
   @override
   Future<bool> isPreviewPlaying() async => true;
 
+  @override
+  Future<RingtoneResult?> getDefault(RingtoneType type) async =>
+      RingtoneResult(uri: 'content://default/${type.name}', title: 'Default');
+
   final controls = <String>[];
 
   @override
@@ -197,6 +201,19 @@ void main() {
       ),
     );
     expect(platform.played, ['content://test 0.2 ringtone']);
+  });
+
+  test('getDefault delegates to platform', () async {
+    FlutterRingtonePlatform.instance = MockFlutterRingtonePlatform();
+
+    final sound = await FlutterRingtone.getDefault(RingtoneType.notification);
+    expect(sound!.uri, 'content://default/notification');
+  });
+
+  test('getDefault is null for platforms that do not override it', () async {
+    FlutterRingtonePlatform.instance = MinimalRingtonePlatform();
+
+    expect(await FlutterRingtone.getDefault(RingtoneType.alarm), isNull);
   });
 
   test('preview state delegates to platform', () async {

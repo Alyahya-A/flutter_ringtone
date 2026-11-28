@@ -450,6 +450,42 @@ void main() {
     expect(events, isEmpty);
     await sub.cancel();
   });
+
+  // Emulator images set a default ringtone, notification and alarm sound.
+  testWidgets('getDefault returns the sound each default points to',
+      (WidgetTester tester) async {
+    for (final type in RingtoneType.values) {
+      final sound = await FlutterRingtone.getDefault(type);
+      expect(sound, isNotNull, reason: '$type');
+      expect(sound!.uri, startsWith('content://'), reason: '$type');
+      // The sound itself, not the Default alias in content://settings.
+      expect(sound.uri, isNot(startsWith('content://settings/')));
+      expect(sound.title, isNotEmpty, reason: '$type');
+      expect(sound.isDefault, isFalse);
+    }
+  });
+
+  testWidgets('the default alarm can be previewed and copied',
+      (WidgetTester tester) async {
+    final alarm = await FlutterRingtone.getDefault(RingtoneType.alarm);
+    final events = <RingtonePreviewEvent>[];
+    final sub = FlutterRingtone.previewEvents.listen(events.add);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await FlutterRingtone.playPreview(alarm!.uri, volume: 0.1)
+        .timeout(_previewTimeout);
+    await _waitFor(() => events.isNotEmpty);
+    expect(events.first.state, RingtonePreviewState.started);
+    await FlutterRingtone.stopPreview();
+    await sub.cancel();
+
+    final path = await FlutterRingtone.copyToStorage(
+      alarm.uri,
+      fileName: 'integration_test_default_alarm',
+    );
+    expect(path, isNotNull);
+    expect(File(path!).lengthSync(), greaterThan(0));
+    File(path).deleteSync();
+  });
 }
 
 // A preview future must always complete; a hang fails the test instead.
