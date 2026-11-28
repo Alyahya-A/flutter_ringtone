@@ -138,6 +138,18 @@ void main() {
       });
     });
 
+    test('forwards asset and file uris unchanged', () async {
+      for (final uri in [
+        'asset:///assets/sounds/beep.wav',
+        '/data/user/0/app/files/ringtones/a.ogg',
+        'file:///data/user/0/app/files/ringtones/a.ogg',
+      ]) {
+        calls.clear();
+        await platform.playPreview(uri);
+        expect((calls.single.arguments as Map<Object?, Object?>)['uri'], uri);
+      }
+    });
+
     test('forwards loop', () async {
       await platform.playPreviewWithOptions(
         'content://test',

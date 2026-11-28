@@ -25,6 +25,7 @@ import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
 import io.flutter.plugin.common.PluginRegistry.ActivityResultListener
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.Executor
@@ -57,6 +58,9 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     private var previewPlayer: PreviewPlayer? = null
 
+    // Maps a Flutter asset key (as in pubspec.yaml) to its path in the APK.
+    private var assetLookup: (String) -> String = { "flutter_assets/$it" }
+
     // File copies run off the main thread so large files cannot freeze the UI.
     private var ioExecutor: ExecutorService? = null
 
@@ -71,7 +75,7 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         previewPlayer ?: PreviewPlayer(
             mainHandler,
             Executors.newSingleThreadExecutor().also { previewExecutor = it },
-            AndroidPreviewBackend(context),
+            AndroidPreviewBackend(context, assetLookup),
             onEvent = { state, uri -> sendPreviewEvent(state, uri) },
             onPosition = { uri, position, duration ->
                 previewPositionSink?.success(previewPosition(uri, position, duration))
@@ -88,6 +92,8 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         appContext = binding.applicationContext
+        val assets = binding.flutterAssets
+        assetLookup = { key -> assets.getAssetFilePathByName(key) }
         channel = MethodChannel(binding.binaryMessenger, "flutter_ringtone")
         channel.setMethodCallHandler(this)
         previewEventChannel = EventChannel(binding.binaryMessenger, PREVIEW_EVENTS_CHANNEL).also {
@@ -498,6 +504,8 @@ class FlutterRingtonePlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         )
 
         private val SAFE_EXTENSION = Regex("[a-z0-9]{1,8}")
+
+        internal val UNSAFE_FILE_CHARS = Regex("[^A-Za-z0-9._-]")
 
         // The usual audio types, with the extension people expect. MimeTypeMap
         // gives "oga" for audio/ogg on Android 16, for example.
@@ -955,16 +963,27 @@ internal class PreviewPlayer(
 }
 
 /** Opens preview sounds with the app's own context. */
-internal class AndroidPreviewBackend(private val context: Context) : PreviewPlayer.Backend {
+internal class AndroidPreviewBackend(
+    private val context: Context,
+    private val assetLookup: (String) -> String,
+) : PreviewPlayer.Backend {
 
     override fun newPlayer(): MediaPlayer = MediaPlayer()
 
     override fun setSource(player: MediaPlayer, request: PreviewPlayer.Request) {
         player.setAudioAttributes(audioAttributes(request.usage))
-        val uri = Uri.parse(request.uri)
+        when (val source = PreviewSource.of(request.uri)) {
+            is PreviewSource.Asset -> setAssetSource(player, source.key)
+            is PreviewSource.File -> FileInputStream(File(source.path)).use { player.setDataSource(it.fd) }
+            PreviewSource.Other -> setUriSource(player, request.uri)
+        }
+    }
+
+    private fun setUriSource(player: MediaPlayer, uriString: String) {
+        val uri = Uri.parse(uriString)
         if (uri.scheme == ContentResolver.SCHEME_CONTENT && !RingtoneManager.isDefault(uri)) {
             val afd = context.contentResolver.openAssetFileDescriptor(uri, "r")
-                ?: throw IOException("Could not open ${request.uri}")
+                ?: throw IOException("Could not open $uriString")
             afd.use {
                 if (it.declaredLength < 0) {
                     player.setDataSource(it.fileDescriptor)
@@ -979,7 +998,51 @@ internal class AndroidPreviewBackend(private val context: Context) : PreviewPlay
         }
     }
 
+    // Flutter assets are usually stored uncompressed (audio types are), so
+    // MediaPlayer can read them straight from the APK. A compressed one is
+    // copied to the cache folder first.
+    private fun setAssetSource(player: MediaPlayer, key: String) {
+        val path = assetLookup(key)
+        try {
+            context.assets.openFd(path).use {
+                player.setDataSource(it.fileDescriptor, it.startOffset, it.length)
+            }
+            return
+        } catch (e: IOException) {
+            // Compressed in the APK (or missing: then the copy fails too).
+        }
+        FileInputStream(assetCopy(path)).use { player.setDataSource(it.fd) }
+    }
+
+    // Copies are named after the app version, so an app update with a new
+    // sound under the same name never plays an old copy.
+    private fun assetCopy(path: String): File {
+        val dir = File(context.cacheDir, "flutter_ringtone_assets")
+        if (!dir.exists()) dir.mkdirs()
+        val version = runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        }.getOrDefault(0L)
+        val prefix = "${version}_"
+        dir.listFiles()?.filter { !it.name.startsWith(prefix) }?.forEach { runCatching { it.delete() } }
+        val file = File(dir, prefix + path.replace(FlutterRingtonePlugin.UNSAFE_FILE_CHARS, "_"))
+        if (file.length() > 0L) return file
+        val partial = File(dir, file.name + ".partial")
+        try {
+            context.assets.open(path).use { input ->
+                FileOutputStream(partial).use { input.copyTo(it) }
+            }
+            if (!partial.renameTo(file)) throw IOException("Could not cache asset $path")
+        } finally {
+            if (partial.exists()) runCatching { partial.delete() }
+        }
+        return file
+    }
+
     override fun systemSound(request: PreviewPlayer.Request): PreviewPlayer.SystemSound? {
+        // Ringtone cannot read app assets or the app's own files: for those,
+        // it would play Android's fallback ring instead.
+        if (PreviewSource.of(request.uri) != PreviewSource.Other) return null
         val ringtone = RingtoneManager.getRingtone(context, Uri.parse(request.uri)) ?: return null
         ringtone.audioAttributes = audioAttributes(request.usage)
         // Ringtone.setVolume exists only from API 28; calling it earlier
@@ -1001,4 +1064,35 @@ internal class AndroidPreviewBackend(private val context: Context) : PreviewPlay
         .setUsage(usage)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
+}
+
+/** Where a preview sound comes from, by the form of its uri. */
+internal sealed class PreviewSource {
+    /** `asset:///<key>`: a Flutter asset, [key] as in pubspec.yaml. */
+    data class Asset(val key: String) : PreviewSource()
+
+    /** `file:///<path>` or an absolute path. */
+    data class File(val path: String) : PreviewSource()
+
+    /** Anything else (`content://`, `android.resource://`, `http://`...): opened as a uri. */
+    object Other : PreviewSource()
+
+    companion object {
+        fun of(uri: String): PreviewSource = when {
+            uri.startsWith(ASSET_SCHEME) -> {
+                val key = uri.substring(ASSET_SCHEME.length).trimStart('/')
+                if (key.isEmpty()) Other else Asset(key)
+            }
+            uri.startsWith(FILE_SCHEME) -> {
+                val path = runCatching { java.net.URI(uri).path }.getOrNull()
+                    ?: uri.substring(FILE_SCHEME.length)
+                if (path.isEmpty()) Other else File(path)
+            }
+            uri.startsWith("/") -> File(uri)
+            else -> Other
+        }
+
+        private const val ASSET_SCHEME = "asset:"
+        private const val FILE_SCHEME = "file://"
+    }
 }

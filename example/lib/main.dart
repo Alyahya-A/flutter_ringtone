@@ -30,6 +30,7 @@ class DemoPage extends StatefulWidget {
 class _DemoPageState extends State<DemoPage> {
   RingtoneResult? _picked;
   String? _savedPath;
+  String? _copiedFile;
   List<RingtoneItem> _items = [];
   bool _loadingList = false;
   bool _listNotifications = false;
@@ -113,6 +114,7 @@ class _DemoPageState extends State<DemoPage> {
                 setState(() {
                   _picked = r;
                   _savedPath = null;
+                  _copiedFile = null;
                 });
               },
               child: const Text('Run pick()'),
@@ -125,20 +127,61 @@ class _DemoPageState extends State<DemoPage> {
                 'Copies a content URI into app storage (filesDir/ringtones/). '
                 'Run after pick(), or pass any uri you already have.',
             footer: _savedPath == null ? null : '→ $_savedPath',
-            child: FilledButton.tonal(
-              onPressed: _picked == null
-                  ? null
-                  : () async {
-                      String? error;
-                      final path = await FlutterRingtone.copyToStorage(
-                        _picked!.uri,
-                        fileName: 'example_ringtone',
-                        onError: (e, _) => error = '$e',
-                      );
-                      if (!mounted) return;
-                      setState(() => _savedPath = path ?? 'failed: $error');
-                    },
-              child: const Text('Run copyToStorage()'),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: _picked == null
+                        ? null
+                        : () async {
+                            String? error;
+                            final path = await FlutterRingtone.copyToStorage(
+                              _picked!.uri,
+                              fileName: 'example_ringtone',
+                              onError: (e, _) => error = '$e',
+                            );
+                            if (!mounted) return;
+                            setState(() {
+                              _savedPath = path ?? 'failed: $error';
+                              _copiedFile = path;
+                            });
+                          },
+                    child: const Text('Run copyToStorage()'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _copiedFile == null ? null : () => _preview(_copiedFile!),
+                    child: const Text('Play the copy'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          _ApiBlock(
+            title: 'playPreview with an asset',
+            hint:
+                'playPreview also takes asset:///<key> (an asset from pubspec.yaml) '
+                'and file paths, like the copy above. Uses the volume, stream and '
+                'loop of the next block.',
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: () => _preview('asset:///assets/sounds/beep.wav'),
+                    child: const Text('Play beep.wav'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _preview('asset:///assets/sounds/missing.wav'),
+                    child: const Text('Missing asset'),
+                  ),
+                ),
+              ],
             ),
           ),
 

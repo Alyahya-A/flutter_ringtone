@@ -45,7 +45,7 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
 | --- | --- |
 | **Pick** | Opens Android’s native [`ACTION_RINGTONE_PICKER`](https://developer.android.com/reference/android/media/RingtoneManager#ACTION_RINGTONE_PICKER) UI. Returns a content `uri` and display `title`. |
 | **Copy to storage** | Copies from a `content://` URI into the app’s **internal** files directory (`files/ringtones/`) so you get a regular file path (e.g. for other APIs that need a path). |
-| **Preview** | Plays a ringtone by URI with `MediaPlayer`; stops any previous preview first. Plays on the alarm volume by default (`usage`), with an optional volume that works on every Android version. |
+| **Preview** | Plays a ringtone by URI, an app asset (`asset:///...`) or a file with `MediaPlayer`; stops any previous preview first. Plays on the alarm volume by default (`usage`), with an optional volume that works on every Android version. |
 | **Preview state** | `isPreviewPlaying()` and a `previewEvents` stream (started, paused, stopped, completed) to keep your UI in sync. |
 | **Pause and seek** | `pausePreview`, `resumePreview`, `seekPreview`, and a `previewPositions` stream for progress bars. |
 | **List** | Enumerates system ringtones (alarms / ringtones / notifications) for building your own list UI. Deduplicated by URI, sorted by title. |
@@ -198,7 +198,8 @@ static Future<void> stopPreview()
 
 |  |  |
 | --- | --- |
-| **`playPreview`** | Stops any previous preview, then plays the ringtone for `uri` with the audio **`usage`** (default **alarm**, so it follows the alarm volume slider). The future completes once the sound starts, or when it cannot be played. |
+| **`uri`** | A content URI (from `pick` or `getRingtones`), `asset:///<key>` for an asset of the app with the key as in `pubspec.yaml` (`asset:///packages/<package>/<key>` for a package's asset), or a file path / `file://` URI such as the result of `copyToStorage`. |
+| **`playPreview`** | Stops any previous preview, then plays the sound for `uri` with the audio **`usage`** (default **alarm**, so it follows the alarm volume slider). The future completes once the sound starts, or when it cannot be played. |
 | **`volume`** | From `0.0` to `1.0`, relative to the device volume of the `usage` stream. Works on every Android version (`MediaPlayer.setVolume`). A sound the app cannot open itself (for example a custom ringtone in shared storage) is played by the system `Ringtone` instead, where `volume` needs Android 9 (API 28) or newer. |
 | **`loop`** | When `true`, the sound plays again from the start until `stopPreview` or a new preview ends it, and never reports `completed`. Handy for alarm-style previews. Default `false`. |
 | **`stopPreview`** | Stops the current preview. The Android plugin also stops playback when the activity is detached. |
@@ -409,7 +410,7 @@ The default implementation is `MethodChannelFlutterRingtone` (`lib/src/flutter_r
 
 - **Picker:** `Intent(RingtoneManager.ACTION_RINGTONE_PICKER)` with extras derived from [`RingtonePickerOptions`](#ringtonepickeroptions).
 - **Copy:** `ContentResolver.openInputStream(uri)` → `filesDir/ringtones/`.
-- **Preview:** `MediaPlayer` with `AudioAttributes` for the `usage`. The sound is opened on a background thread. Sounds the app cannot open itself fall back to the system `Ringtone`. The preview stops when the activity is detached. State changes go to Dart through the event channel `flutter_ringtone/preview_events`; for the system `Ringtone` fallback, which has no completion callback, the plugin checks `Ringtone.isPlaying` every 250 ms. Looping uses `MediaPlayer.setLooping`; the fallback restarts the sound when it ends. Positions go through the event channel `flutter_ringtone/preview_position`, only while Dart listens.
+- **Preview:** `MediaPlayer` with `AudioAttributes` for the `usage`. The sound is opened on a background thread. Sounds the app cannot open itself fall back to the system `Ringtone`. The preview stops when the activity is detached. State changes go to Dart through the event channel `flutter_ringtone/preview_events`; for the system `Ringtone` fallback, which has no completion callback, the plugin checks `Ringtone.isPlaying` every 250 ms. Assets are read straight from the APK (audio files are stored uncompressed); a compressed asset is copied to `cacheDir/flutter_ringtone_assets/` first. Assets and files that cannot be opened play nothing (no system `Ringtone` fallback). Looping uses `MediaPlayer.setLooping`; the fallback restarts the sound when it ends. Positions go through the event channel `flutter_ringtone/preview_position`, only while Dart listens.
 - **List:** `RingtoneManager` cursor.
 - **Permissions:** Standard picker and reading system ringtones do not require extra manifest permissions for the flows above. If you use URIs or paths in ways that need storage permissions on older devices, that is **your app’s** policy, not this plugin’s default.
 
