@@ -59,13 +59,13 @@ What is planned for `flutter_ringtone`, grouped into milestones. Milestones are 
 - [x] 📚 Publish the README screenshot row and refreshed badges to pub.dev.
 - [x] 🔧 First release through the GitHub Actions workflow, to prove the automated pipeline.
 
-## Milestone 2: reliability
+## Milestone 2: reliability (done, ships in the next release)
 
-- [ ] 🔧 Integration tests on Android emulators in CI across old and new API levels (24, 26, 28, 33, 36). API 24 (Android 7) is the oldest version current Flutter supports.
-- [ ] 🐞 Make `copyToStorage` and `getRingtones` work without an attached activity (use the application context), so they also work from background isolates.
-- [ ] 🐞 Send ringtone `id` as a 64-bit value instead of truncating it to 32 bits.
-- [ ] 🐞 Pick the file extension with Android's `MimeTypeMap` instead of a hand-written list, so less common formats keep their real extension.
-- [ ] 🐞 Check and document how picks of not-yet-downloaded sounds (e.g. Pixel sound packs on Android 16) behave with `copyToStorage`.
+- [x] 🔧 Integration tests on Android emulators in CI across old and new API levels (24, 26, 28, 33, 36). API 24 (Android 7) is the oldest version current Flutter supports.
+- [x] 🐞 Make `copyToStorage`, `getRingtones` and `playPreview` work without an attached activity (use the application context), for example on a background engine.
+- [x] 🐞 Send ringtone `id` as a 64-bit value instead of truncating it to 32 bits.
+- [x] 🐞 Keep the real file extension of copied sounds: the source file's own extension first, Android's `MimeTypeMap` for less common formats.
+- [ ] 🐞 Check and document how picks of not-yet-downloaded sounds (e.g. Pixel sound packs on Android 16) behave with `copyToStorage`. The failure path (`copy_failed`, no partial file) is tested on emulators and documented; a check on a real Pixel is still open.
 
 ## Milestone 3: playback engine
 
