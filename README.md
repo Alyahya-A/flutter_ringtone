@@ -59,8 +59,8 @@ Android-focused Flutter plugin for the **system ringtone picker**, **copying** r
 
 ## Requirements
 
-- **Dart SDK:** `^3.5.0` (see `pubspec.yaml`).
-- **Flutter:** `>=3.24.0`.
+- **Dart SDK:** `^3.12.0` (see `pubspec.yaml`).
+- **Flutter:** `>=3.44.0`. The Android build uses built-in Kotlin, so it works with AGP 9 apps. On Flutter 3.24 to 3.43, use version 1.0.0.
 - **Android `minSdk`:** **21** (declared in the plugin’s `android/build.gradle.kts`).
 
 ---
