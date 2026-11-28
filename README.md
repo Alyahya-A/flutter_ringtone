@@ -71,7 +71,7 @@ Add the package to `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_ringtone: ^1.0.0
+  flutter_ringtone: ^1.0.1
 ```
 
 Run:

@@ -1,3 +1,10 @@
+## 1.0.1
+
+* Moves the Android build to built-in Kotlin, so the plugin builds in apps on AGP 9 (Flutter 3.50 and newer).
+* Raises the minimum to Flutter 3.44 and Dart 3.12. Apps on older Flutter versions keep using 1.0.0.
+* Documents `FlutterRingtonePlatform` and its methods.
+* README: screenshots in one row and refreshed badges.
+
 ## 1.0.0
 
 * Initial release (Android only; on other platforms calls return `null` / `[]`).
