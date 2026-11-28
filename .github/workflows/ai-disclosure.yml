@@ -1,0 +1,37 @@
+# Fails a pull request until its description fills the line
+#   **AI assistance:** none            or
+#   **AI assistance:** used: <tool>, for <what>
+# from .github/pull_request_template.md. Pull requests opened by the
+# repository owner pass without it.
+name: AI disclosure
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  ai-disclosure:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check AI assistance line
+        env:
+          ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ "$ASSOCIATION" = "OWNER" ]; then
+            echo "Opened by the repository owner: disclosure not required."
+            exit 0
+          fi
+          line=$(printf '%s\n' "$BODY" | tr -d '\r' | grep -i -m1 'AI assistance:' || true)
+          value=$(printf '%s' "$line" | sed -E 's/.*[Aa][Ii] assistance:[* ]*//; s/[*]//g; s/^[[:space:]]+//; s/[[:space:]]+$//')
+          shopt -s nocasematch
+          if [[ "$value" =~ ^none\.?$ ]]; then
+            echo "AI assistance: none"
+          elif [[ "$value" =~ ^used:[[:space:]]*[a-z0-9] ]] && [[ "$value" != *"<tool>"* ]] && [[ "$value" != *"<what>"* ]]; then
+            echo "AI assistance: $value"
+          else
+            echo "::error::Fill the 'AI assistance' line in the pull request description: 'none', or 'used: <tool>, for <what>'. See CONTRIBUTING.md."
+            exit 1
+          fi

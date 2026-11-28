@@ -36,6 +36,16 @@ A check on every pull request rejects branch names that do not follow this patte
 4. Open the pull request against `main`. Resolve all review conversations before merging.
 5. Pull requests are merged with **squash**, so each one becomes a single commit on `main`.
 
+## AI-assisted contributions
+
+Using AI tools is fine, but please say so:
+
+- Fill the **AI assistance** line in the pull request template: `none`, or `used: <tool>, for <what>`. A check fails until it is filled in.
+- Add an `Assisted-by: <tool name>` trailer to commits written with AI help.
+- Issue forms ask the same question.
+
+You stay responsible for the change: read and test everything an AI wrote before opening the pull request.
+
 ## Releases
 
 Releases are published to pub.dev by pushing a version tag (`v1.2.3`) that matches `version:` in `pubspec.yaml`. Only the maintainer creates release tags.

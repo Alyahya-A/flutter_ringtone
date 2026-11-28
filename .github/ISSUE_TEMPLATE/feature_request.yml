@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest something new. Check ROADMAP.md first, it may already be planned.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do
+      description: The use case, not only the API you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Suggested API or behavior
+      render: dart
+  - type: dropdown
+    id: ai
+    attributes:
+      label: AI assistance
+      description: Was AI used to write this request?
+      options:
+        - No AI used
+        - AI helped write this request
+    validations:
+      required: true
