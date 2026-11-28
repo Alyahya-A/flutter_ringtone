@@ -1,0 +1,48 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Code to reproduce
+      description: The smallest Dart snippet that shows the problem.
+      render: dart
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: Pixel 8, Android 16
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: flutter_ringtone and Flutter versions
+      placeholder: flutter_ringtone 1.0.0, Flutter 3.38.0
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant `flutter run` or `adb logcat` output.
+      render: shell
+  - type: dropdown
+    id: ai
+    attributes:
+      label: AI assistance
+      description: Was AI used to find this bug or write this report?
+      options:
+        - No AI used
+        - AI helped write this report
+        - AI found or analysed the bug
+    validations:
+      required: true
