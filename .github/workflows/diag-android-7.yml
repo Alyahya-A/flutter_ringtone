@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2, 3, 4, 5, 6]
+        run: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
 
@@ -47,14 +47,15 @@ jobs:
         with:
           api-level: 24
           arch: x86_64
-          target: default
+          target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           working-directory: example
-          # The real test run, on the AOSP image (no Google Play services).
+          # The real test run, after the media scan has finished: waits until
+          # the number of indexed sounds stays the same for 3 checks in a row.
           script: |
             mkdir -p ../diag
-            for i in $(seq 1 60); do n=$(adb shell content query --uri content://media/internal/audio/media --projection _id | grep -c Row); [ "$n" -gt 0 ] && break; sleep 5; done; echo "System sounds indexed: $n" > ../diag/sounds.txt
+            last=-1; same=0; for i in $(seq 1 90); do n=$(adb shell content query --uri content://media/internal/audio/media --projection _id | grep -c Row); if [ "$n" -gt 0 ] && [ "$n" -eq "$last" ]; then same=$((same+1)); else same=0; fi; last=$n; [ "$same" -ge 3 ] && break; sleep 5; done; echo "System sounds indexed: $n after $((i*5))s" > ../diag/sounds.txt
             s=$(date +%s); timeout 600 flutter test integration_test -d emulator-5554 > ../diag/flutter.txt 2>&1; echo "exit $? in $(( $(date +%s) - s ))s" > ../diag/exit.txt
             cat ../diag/sounds.txt ../diag/exit.txt
 
